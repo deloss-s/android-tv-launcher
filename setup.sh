@@ -165,19 +165,38 @@ step_deps() {
 mdns_lines() { tmo 10 adb mdns services 2>/dev/null | awk -F'\t' -v t="$1" '$2 ~ t {print $3}' | sort -u; }
 works() { [ "$(tmo 15 adb -s "$1" shell echo ok 2>/dev/null | tr -d '\r')" = ok ]; }
 connected() { export TV_HOST="$1"; TV_IP="${1%:*}"; ok "$(L connected подключено): $TV_HOST"; }
-pair_manual() {  # Wireless debugging refused us: this Mac was never paired with the TV
-  info "$(L "This Mac is not paired with the TV yet. On the TV: Wireless debugging > \"Pair device with pairing code\"." \
-            "Mac ещё не сопряжён с ТВ. На ТВ: Отладка по Wi-Fi > «Подключить устройство с кодом».")"
-  local pp code
-  pp="$(ask_str "$(L "IP:port from that window:" "IP:порт из этого окна:")")" || exit 1
-  code="$(ask_str "$(L "6-digit code:" "6-значный код:")")" || exit 1
-  if tmo 40 adb pair "$pp" "$code" 2>&1 | grep -q Successfully; then ok "$(L paired сопряжено)"; else warn "$(L "pairing failed" "сопряжение не удалось")"; fi
+mdns_on() { mdns_lines "$1" | grep "^$2:" | head -n 1; }   # mdns_on <service> <ip> -> ip:port
+wait_mdns() { local i r; for i in 1 2 3 4 5 6; do r="$(mdns_on "$1" "$2")"; [ -n "$r" ] && { echo "$r"; return; }; sleep_s 2; done; }
+pair_with() {  # pair_with ip:pairing-port -> asks the code, pairs, shows adb's own error on failure
+  local code out
+  code="$(ask_str "$(L "6-digit code from the pairing window:" "6-значный код из окна сопряжения:")")" || exit 1
+  out="$(tmo 40 adb pair "$1" "$code" 2>&1)"
+  case "$out" in *Successfully*) ok "$(L paired сопряжено)"; return 0 ;; esac
+  warn "$(L "pairing failed" "сопряжение не удалось"): $(printf '%s' "$out" | tail -n 1)"
+  info "$(L "Close and reopen the pairing window on the TV (new code) and try again." "Закрой и снова открой окно сопряжения на ТВ (будет новый код) и попробуй ещё раз.")"
+  return 1
+}
+pair_manual() {  # pair_manual <ip>: this Mac was never paired with the TV
+  info "$(L "This Mac is not paired with the TV. On the TV: Wireless debugging > \"Pair device with pairing code\" (keep it open)." \
+            "Mac не сопряжён с ТВ. На ТВ: Отладка по Wi-Fi > «Подключить устройство с кодом» (не закрывай окно).")"
+  local pp; pp="$(wait_mdns _adb-tls-pairing "$1")"
+  if [ -n "$pp" ]; then info "$(L "pairing window found" "окно сопряжения найдено"): $pp"
+  else pp="$(ask_str "$(L "IP:port shown in that window (it differs from the main screen's):" "IP:порт из этого окна (он не такой, как на главном экране):")")" || exit 1; fi
+  pair_with "$pp"
 }
 try_host() {  # try_host IP[:PORT] -> 0 when connected
-  local h="$1"
+  local h="$1" ip i c
   case "$h" in *:*) ;; *) h="$h:5555" ;; esac
+  ip="${h%:*}"
+  # The pairing window's port typed instead of the main screen's: pair there, then connect to the real port.
+  if [ "$h" = "$(mdns_on _adb-tls-pairing "$ip")" ]; then
+    info "$(L "$h is the pairing window's port - pairing first" "$h — это порт окна сопряжения, сначала сопрягаю")"
+    pair_with "$h" || return 1
+    c="$(wait_mdns _adb-tls-connect "$ip")"
+    [ -n "$c" ] || { warn "$(L "now type IP:port from the main Wireless debugging screen" "теперь введи IP:порт с главного экрана Отладки по Wi-Fi")"; return 1; }
+    h="$c"
+  fi
   tmo 15 adb connect "$h" >/dev/null 2>&1
-  local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
     if works "$h"; then connected "$h"; return 0; fi
     case "$(adb devices 2>/dev/null | grep -F "$h")" in
@@ -187,9 +206,12 @@ try_host() {  # try_host IP[:PORT] -> 0 when connected
   done
   case "$h" in
     *:5555) warn "$(L "no answer on $h" "нет ответа на $h")" ;;
-    *) if tmo 15 adb connect "$h" 2>&1 | grep -qiE 'authenticat|refused|failed'; then pair_manual
+    *) adb disconnect "$h" >/dev/null 2>&1
+       if pair_manual "$ip"; then
+         c="$(wait_mdns _adb-tls-connect "$ip")"; [ -n "$c" ] && h="$c"
          tmo 15 adb connect "$h" >/dev/null 2>&1; works "$h" && { connected "$h"; return 0; }
-       fi; warn "$(L "could not connect to $h" "не удалось подключиться к $h")" ;;
+       fi
+       warn "$(L "could not connect to $h" "не удалось подключиться к $h")" ;;
   esac
   return 1
 }
