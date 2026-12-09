@@ -1,44 +1,41 @@
 #!/usr/bin/env bash
-# setup.sh - put my panel (the clean launcher, my theme, the clock screensaver) on an Android TV from this Mac,
-# explaining every manual step on the way, then close ADB again.
+# setup.sh - put my panel (launcher, theme, clock screensaver, power menu) on an Android TV from this Mac.
+# English; setup-ru.sh is the same script in Russian.
 #
-#   ./setup.sh                 the whole thing, asking a few questions on the way
-#   ./setup.sh --from STEP     resume at a step (answers from the last run on that TV are reused)
-#   ./setup.sh --to STEP       stop after a step
-#   ./setup.sh --undo          put a TV back the way it was before setup.sh (stock Home, apps enabled)
-#   ./setup.sh --help
+#   ./setup.sh                 the whole thing (asks the TV's IP:port first)
+#   ./setup.sh --from STEP     resume at a step;  --to STEP  stop after one
+#   ./setup.sh --undo          put the TV back the way it was
 #
 # Steps: deps connect checks backup questions wifi debloat launcher verify close
-#
-# Two profiles, picked by the TV itself:
-#   tcl     - my TCL C8L (device G17): the full debloat in work/tcl-c8l/ plus the launcher, exactly like home.
-#   generic - any other Android TV / Google TV (a friend's): the launcher and theme, Google's ad and
-#             auto-install packages (asked), nothing of the TV maker's own apps. Config in work/generic/.
-# Each TV gets its own run/<device>/ folder (answers, what was disabled, what to undo) and backup/<device>-*.
-# Undo later with: ./setup.sh --undo   (my TCL also has work/tcl-c8l/restore.sh)
+# Profiles: my TCL C8L (device G17) -> work/tcl-c8l (full debloat); any other TV -> work/generic
+# (panel + theme, Google's ad packages if agreed). Per-TV state: run/<device>/, backups: backup/<device>-*.
 # No pipefail: several checks are `... | grep -q`, and grep -q closing the pipe early would read as failure.
 set -u
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
+SELF="${SETUP_SELF:-$0}"   # what to tell the user to run again (setup-ru.sh passes its own name)
 STEPS="deps connect checks backup questions wifi debloat launcher verify close"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 PY=tools/venv/bin/python
 export TV_ADB_BINARY="${TV_ADB_BINARY:-adb}"
-PROFILE=""; CFG=""; RUN=""; DEV=""; SHOTS=""
+PROFILE=""; CFG=""; RUN=""; DEV=""; SHOTS=""; HOST_IN=""
 SETUP_PKG=com.google.android.tungsten.setupwraith
 KNOWN_STOCK="com.google.android.tvlauncher com.google.android.apps.tv.launcherx com.google.android.leanbacklauncher com.mitv.tvhome"
+RU=0; [ "${SETUP_LANG:-en}" = ru ] && RU=1
+L() { if [ "$RU" = 1 ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }   # L "english" "русский"
 
 # ---------------------------------------------------------------- helpers
 if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; N=$'\e[0m'; else B=; G=; Y=; R=; N=; fi
 say()  { printf '%s\n' "${B}==>${N} $*"; }
 ok()   { printf '%s\n' "${G}  ok${N} $*"; }
+info() { printf '%s\n' "     $*"; }
 warn() { printf '%s\n' "${Y}  !!${N} $*" >&2; }
 die()  {
-  printf '%s\n' "${R}ERROR:${N} $*" >&2
-  if [ "${MODE:-setup}" = undo ]; then echo "Run ./setup.sh --undo again when it is fixed." >&2
-  else echo "Resume later with: ./setup.sh --from ${CUR_STEP:-deps}" >&2; fi
-  exit 1
+  printf '%s\n' "${R}$(L ERROR ОШИБКА):${N} $*" >&2
+  if [ "${MODE:-setup}" = undo ]; then L "Run --undo again when it is fixed." "Исправь и запусти --undo ещё раз." >&2
+  else L "Resume with: $SELF --from ${CUR_STEP:-deps}" "Продолжить: $SELF --from ${CUR_STEP:-deps}" >&2; fi
+  echo >&2; exit 1
 }
 # ASSUME_DEFAULTS=1 answers every question with its default (for unattended runs and testing).
 tty_read() {  # tty_read VAR [read options]: read from the terminal, fail loudly without one
@@ -46,15 +43,16 @@ tty_read() {  # tty_read VAR [read options]: read from the terminal, fail loudly
   if [ "${ASSUME_DEFAULTS:-0}" = 1 ]; then eval "$__v=''"; echo; return 0; fi
   read -r "$@" "$__v" </dev/tty 2>/dev/null && return 0
   local rc=$?; [ "$rc" -gt 128 ] && return "$rc"   # a read -t timeout
-  die "no terminal to ask on: run ./setup.sh in Terminal (or set ASSUME_DEFAULTS=1)"
+  die "$(L "no terminal: run it in Terminal (or ASSUME_DEFAULTS=1)" "нет терминала: запусти в Терминале (или ASSUME_DEFAULTS=1)")"
 }
 pause(){ printf '%s' "${B}  -> ${N}$* [Enter] "; tty_read _; }
 ask_yn() {  # ask_yn "question" Y|N  -> returns 0 for yes
-  local def="$2" a
+  local def="$2" a hint
+  if [ "$def" = Y ]; then hint="$(L Y/n Д/н)"; else hint="$(L y/N д/Н)"; fi
   while :; do
-    if [ "$def" = Y ]; then printf '%s' "${B}  ?${N} $1 [Y/n] "; else printf '%s' "${B}  ?${N} $1 [y/N] "; fi
-    tty_read a; a="${a:-$def}"
-    case "$a" in [Yy]*) return 0 ;; [Nn]*) return 1 ;; esac
+    printf '%s' "${B}  ?${N} $1 [$hint] "
+    tty_read a; [ -n "$a" ] || a="$def"
+    case "$a" in Y*|y*|Д*|д*) return 0 ;; N*|n*|Н*|н*) return 1 ;; esac
   done
 }
 ask_str() { local a; printf '%s' "${B}  ?${N} $1 " >&2; tty_read a >&2; printf '%s' "$a"; }
@@ -62,7 +60,7 @@ tmo() { local s="$1"; shift; perl -e 'alarm shift @ARGV; exec @ARGV or exit 127'
 sleep_s() { perl -e 'select(undef,undef,undef,$ARGV[0])' "$1"; }
 T() { "$PY" -I tools/tv.py "$@" </dev/null; }   # never let tv.py eat a loop's stdin
 Tq() { T "$@" 2>/dev/null | tr -d '\r'; }
-shot() { mkdir -p "$SHOTS"; T --screenshot "$SHOTS/$1.png" HOME --wait 3 >/dev/null 2>&1 && echo "  screenshot $SHOTS/$1.png"; }
+shot() { mkdir -p "$SHOTS"; T --screenshot "$SHOTS/$1.png" HOME --wait 3 >/dev/null 2>&1 && info "screenshot $SHOTS/$1.png"; }
 save_answer() { mkdir -p "$RUN"; grep -v "^$1=" "$RUN/answers.env" 2>/dev/null > "$RUN/answers.tmp" || true; echo "$1=$2" >> "$RUN/answers.tmp"; mv "$RUN/answers.tmp" "$RUN/answers.env"; }
 home_now() { Tq 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME' | tail -n 1; }
 focused() { Tq 'dumpsys activity activities' | grep -m1 mFocusedApp; }
@@ -70,194 +68,180 @@ installed() { Tq 'pm list packages' | sed 's/^package://' | sort -u; }
 has_pkg() { Tq "pm list packages $1" | grep -qx "package:$1"; }
 pkgs_of() { grep -vE '^\s*(#|$)' "$1" | awk '{print $1}'; }
 
-# ---------------------------------------------------------------- intro
-intro() {
-  cat <<EOF
+# ---------------------------------------------------------------- the TV's address, asked first
+tv_help() {
+  if [ "$RU" = 1 ]; then cat <<EOF
 
-${B}Android TV panel setup${N}
-  This puts the panel (home screen, dock, wallpaper, clock screensaver, power menu) on an Android TV.
-  Nothing is uninstalled: apps are only switched off, and ./setup.sh --undo puts the TV back.
-
-  You need:
-   - this Mac and the TV on the ${B}same network${N} (at a friend's: join their Wi-Fi on the Mac first);
-   - the TV's remote, and about 20-30 minutes (the first run on this Mac also downloads ~1-2 GB of
-     Android build tools);
-   - for apps from the Play Store: a Google account signed in on the TV.
-  The script tells you every time it needs you to do something on the TV.
+  ${B}На телевизоре${N} (один раз):
+   1. Настройки > Система > Об устройстве > «Сборка ОС Android TV» — нажать 7 раз
+      (старые ТВ: Настройки > Настройки устройства > Об устройстве > «Сборка»).
+   2. Настройки > Система > Для разработчиков: «Отладка по USB» — вкл.
+      Android 11+: «Отладка по Wi-Fi» — вкл., там же видны IP:порт (только по Wi-Fi, не по кабелю).
+   3. Если ТВ спросит «Разрешить отладку?» — «Всегда разрешать» и OK.
+  Старые ТВ без «Отладки по Wi-Fi»: введи только IP (Настройки > Сеть).
 
 EOF
-  pause "Ready?"
+  else cat <<EOF
+
+  ${B}On the TV${N} (once):
+   1. Settings > System > About > "Android TV OS build" - click 7 times
+      (older TVs: Settings > Device Preferences > About > "Build").
+   2. Settings > System > Developer options: USB debugging ON.
+      Android 11+: Wireless debugging ON - it shows IP:port (Wi-Fi only, not on a cable).
+   3. If the TV asks "Allow debugging?" - "Always allow" and OK.
+  Older TVs without Wireless debugging: type just the IP (Settings > Network).
+
+EOF
+  fi
+}
+ask_host() {
+  [ -n "${TV_HOST:-}" ] && return
+  HOST_IN="$(ask_str "$(L "TV IP:port (? = how to find it, Enter = search the network):" "IP:порт телевизора (? — где взять, Enter — искать в сети):")")" || exit 1
+  if [ "$HOST_IN" = "?" ]; then tv_help; ask_host; fi
 }
 
 # ---------------------------------------------------------------- deps
 step_deps() {
-  say "Checking the tools on this Mac"
-  [ "$(uname)" = Darwin ] || warn "written for macOS; on Linux install JDK 17, adb and the Android SDK yourself"
+  say "$(L "Tools on this Mac" "Инструменты на Mac")"
+  [ "$(uname)" = Darwin ] || warn "$(L "written for macOS" "скрипт для macOS")"
   for f in work/tcl-c8l/debloat.txt work/tcl-c8l/theme/config.json work/generic/batches tools/tv.py tools/disable.sh launcher/build-and-install.sh; do
-    [ -e "$f" ] || die "$f is missing - this script has to stay in the folder with tools/, launcher/ and work/"
+    [ -e "$f" ] || die "$(L "$f is missing - keep the whole folder together" "нет $f — держи папку целиком")"
   done
   BREW="$(command -v brew || true)"
-  need_brew() { [ -n "$BREW" ] || die "Homebrew is needed for $1: install it from https://brew.sh (one line in Terminal) and run again"; }
+  need_brew() { [ -n "$BREW" ] || die "$(L "Homebrew is needed for $1: https://brew.sh" "для $1 нужен Homebrew: https://brew.sh")"; }
 
   if ! command -v adb >/dev/null; then
     need_brew adb
-    ask_yn "adb (Android platform-tools) is missing. Install it with Homebrew?" Y || die "adb is required"
-    brew install --cask android-platform-tools || die "could not install platform-tools"
+    ask_yn "$(L "Install adb with Homebrew?" "Поставить adb через Homebrew?")" Y || die "adb"
+    brew install --cask android-platform-tools || die "brew install android-platform-tools"
   fi
-  ok "adb: $(adb version | head -n 1)"
+  ok "adb"
 
   JH=""
   for d in /opt/homebrew/opt/openjdk@17 /usr/local/opt/openjdk@17; do [ -x "$d/bin/java" ] && JH="$d" && break; done
   if [ -z "$JH" ]; then
     need_brew "JDK 17"
-    ask_yn "JDK 17 is missing (needed to build the launcher). Install openjdk@17 with Homebrew?" Y || die "JDK 17 is required"
-    brew install openjdk@17 || die "could not install openjdk@17"
+    ask_yn "$(L "Install JDK 17 with Homebrew (to build the panel)?" "Поставить JDK 17 через Homebrew (для сборки панели)?")" Y || die "JDK 17"
+    brew install openjdk@17 || die "brew install openjdk@17"
     for d in /opt/homebrew/opt/openjdk@17 /usr/local/opt/openjdk@17; do [ -x "$d/bin/java" ] && JH="$d" && break; done
   fi
-  export JAVA_HOME="$JH"; ok "JDK 17: $JAVA_HOME"
+  export JAVA_HOME="$JH"; ok "JDK 17"
 
   SDK=""
   for d in "${ANDROID_HOME:-}" ~/Library/Android/sdk /opt/homebrew/share/android-commandlinetools /usr/local/share/android-commandlinetools; do
     [ -n "$d" ] && [ -d "$d" ] && SDK="$d" && break
   done
   if [ -z "$SDK" ]; then
-    need_brew "the Android SDK"
-    ask_yn "The Android SDK is missing. Install android-commandlinetools with Homebrew?" Y || die "the Android SDK is required"
-    brew install --cask android-commandlinetools || die "could not install android-commandlinetools"
+    need_brew "Android SDK"
+    ask_yn "$(L "Install the Android SDK with Homebrew (~1 GB)?" "Поставить Android SDK через Homebrew (~1 ГБ)?")" Y || die "Android SDK"
+    brew install --cask android-commandlinetools || die "brew install android-commandlinetools"
     for d in /opt/homebrew/share/android-commandlinetools /usr/local/share/android-commandlinetools; do [ -d "$d" ] && SDK="$d" && break; done
   fi
   export ANDROID_HOME="$SDK"
   if [ ! -d "$SDK/platforms/android-34" ] || [ ! -d "$SDK/build-tools/34.0.0" ]; then
     SM="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)"
     [ -n "$SM" ] || die "no sdkmanager under $SDK/cmdline-tools"
-    say "Installing Android platform 34 and build-tools 34.0.0 (a few minutes)"
+    say "$(L "Android platform 34 (a few minutes)" "Android platform 34 (несколько минут)")"
     yes | JAVA_HOME="$JAVA_HOME" "$SM" --sdk_root="$SDK" --licenses >/dev/null 2>&1
-    JAVA_HOME="$JAVA_HOME" "$SM" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0" >/dev/null || die "sdkmanager failed"
+    JAVA_HOME="$JAVA_HOME" "$SM" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0" >/dev/null || die "sdkmanager"
   fi
-  ok "Android SDK: $SDK"
+  ok "Android SDK"
   [ -f launcher/local.properties ] || echo "sdk.dir=$SDK" > launcher/local.properties
 
   if [ ! -x "$PY" ]; then
-    command -v python3 >/dev/null || die "python3 is missing (install the Xcode command line tools: xcode-select --install)"
-    python3 -m venv tools/venv || die "could not create tools/venv"
+    command -v python3 >/dev/null || die "python3: xcode-select --install"
+    python3 -m venv tools/venv || die "python3 -m venv tools/venv"
   fi
   if ! "$PY" -I -c 'import adb_shell, PIL, numpy' 2>/dev/null; then
-    say "Installing the Python packages into tools/venv"
-    "$PY" -m pip install -q -r tools/requirements.txt pillow numpy || die "pip install failed"
+    "$PY" -m pip install -q -r tools/requirements.txt pillow numpy || die "pip install"
   fi
-  ok "Python venv: tools/venv"
+  ok "Python"
   if [ ! -f work/tcl-c8l/theme/wallpaper.jpg ]; then
-    "$PY" -I work/tcl-c8l/make_wallpaper.py || die "could not draw the wallpaper"
+    "$PY" -I work/tcl-c8l/make_wallpaper.py || die "make_wallpaper.py"
   fi
-  ok "theme: work/tcl-c8l/theme (wallpaper.jpg, config.json)"
 }
 
 # ---------------------------------------------------------------- connect
 mdns_lines() { tmo 10 adb mdns services 2>/dev/null | awk -F'\t' -v t="$1" '$2 ~ t {print $3}' | sort -u; }
-pick_one() {  # several TVs on the network: let the user pick
-  local list="$1" n i=1
-  n="$(printf '%s\n' "$list" | grep -c .)"
-  if [ "$n" -le 1 ]; then printf '%s' "$list"; return; fi
-  printf '%s\n' "$list" | while read -r l; do echo "     $i) $l" >&2; i=$((i + 1)); done
-  i="$(ask_str "Several devices found, which one? (number)")"
-  printf '%s\n' "$list" | sed -n "${i}p"
-}
 works() { [ "$(tmo 15 adb -s "$1" shell echo ok 2>/dev/null | tr -d '\r')" = ok ]; }
-connected() { export TV_HOST="$1"; TV_IP="${1%:*}"; ok "connected: $TV_HOST"; }
-connect_help() {
-  cat <<EOF
-
-  ${B}On the TV${N} (once per TV; skip what is already done):
-   1. Developer options - click the build number 7 times until it says "You are now a developer":
-        Google TV (newer):   Settings > System > About > "Android TV OS build"
-        Android TV (older):  Settings > Device Preferences > About > "Build"
-   2. Settings > System (or Device Preferences) > Developer options:
-        - USB debugging: ON (on older TVs this alone often allows the network connection too)
-        - If there is ${B}Wireless debugging${N} (Android 11 and newer): turn it ON, then open
-          "Pair device with pairing code" and leave that screen open. It only works over Wi-Fi:
-          if the TV is on a cable, unplug it and join Wi-Fi in Settings > Network & Internet.
-        - If there is "Network debugging" / "ADB over network" instead: turn it ON.
-   3. If the TV shows "Allow USB debugging?" / "Allow debugging?": tick "Always allow from this
-      computer" and press OK.
-  This Mac looks for the TV by itself (Wireless debugging). If it does not find it, type the TV's IP
-  address here - it is in Settings > Network & Internet > (your network), or About > Status.
-
-EOF
+connected() { export TV_HOST="$1"; TV_IP="${1%:*}"; ok "$(L connected подключено): $TV_HOST"; }
+pair_manual() {  # Wireless debugging refused us: this Mac was never paired with the TV
+  info "$(L "This Mac is not paired with the TV yet. On the TV: Wireless debugging > \"Pair device with pairing code\"." \
+            "Mac ещё не сопряжён с ТВ. На ТВ: Отладка по Wi-Fi > «Подключить устройство с кодом».")"
+  local pp code
+  pp="$(ask_str "$(L "IP:port from that window:" "IP:порт из этого окна:")")" || exit 1
+  code="$(ask_str "$(L "6-digit code:" "6-значный код:")")" || exit 1
+  if tmo 40 adb pair "$pp" "$code" 2>&1 | grep -q Successfully; then ok "$(L paired сопряжено)"; else warn "$(L "pairing failed" "сопряжение не удалось")"; fi
+}
+try_host() {  # try_host IP[:PORT] -> 0 when connected
+  local h="$1"
+  case "$h" in *:*) ;; *) h="$h:5555" ;; esac
+  tmo 15 adb connect "$h" >/dev/null 2>&1
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if works "$h"; then connected "$h"; return 0; fi
+    case "$(adb devices 2>/dev/null | grep -F "$h")" in
+      *unauthorized*) [ "$i" = 1 ] && info "$(L "On the TV: \"Allow debugging?\" -> Always allow, OK" "На ТВ: «Разрешить отладку?» -> Всегда разрешать, OK")"; sleep_s 3 ;;
+      *) break ;;
+    esac
+  done
+  case "$h" in
+    *:5555) warn "$(L "no answer on $h" "нет ответа на $h")" ;;
+    *) if tmo 15 adb connect "$h" 2>&1 | grep -qiE 'authenticat|refused|failed'; then pair_manual
+         tmo 15 adb connect "$h" >/dev/null 2>&1; works "$h" && { connected "$h"; return 0; }
+       fi; warn "$(L "could not connect to $h" "не удалось подключиться к $h")" ;;
+  esac
+  return 1
 }
 step_connect() {
-  say "Connecting to the TV"
+  say "$(L "Connecting to the TV" "Подключаюсь к ТВ")"
   adb start-server >/dev/null 2>&1
   if [ -n "${TV_HOST:-}" ] && works "$TV_HOST"; then connected "$TV_HOST"; return; fi
-  local shown=0 cp pp code manual h
+  [ -n "${TV_HOST:-}" ] && HOST_IN="$TV_HOST"
+  unset TV_HOST
+  local cp
   while :; do
-    cp="$(pick_one "$(mdns_lines _adb-tls-connect)")"
-    if [ -n "$cp" ]; then
-      tmo 15 adb connect "$cp" >/dev/null 2>&1
-      if works "$cp"; then connected "$cp"; return; fi
+    if [ -n "$HOST_IN" ]; then
+      try_host "$HOST_IN" && { HOST_IN=""; return; }
+    else
+      cp="$(mdns_lines _adb-tls-connect | head -n 1)"
+      if [ -n "$cp" ]; then info "$(L found найден): $cp"; try_host "$cp" && return; fi
+      info "$(L "not found on the network" "в сети не найден")"
     fi
-    pp="$(pick_one "$(mdns_lines _adb-tls-pairing)")"
-    if [ -n "$pp" ]; then
-      code="$(ask_str "Pairing code shown on the TV (6 digits):")"
-      if tmo 40 adb pair "$pp" "$code" 2>&1 | grep -q Successfully; then ok "paired with $pp"; else warn "pairing failed - open the code screen again"; fi
-      for _ in 1 2 3 4 5 6; do sleep_s 2; [ -n "$(mdns_lines _adb-tls-connect)" ] && break; done
-      continue
-    fi
-    if [ "$shown" = 0 ]; then connect_help; shown=1; fi
-    printf '%s' "  ... looking for the TV (Enter = search again, or type the TV's IP, or IP:PORT from the Wireless debugging screen) "
-    tty_read manual -t 10 || manual=""
-    [ "${ASSUME_DEFAULTS:-0}" = 1 ] && sleep_s 5
-    [ -n "$manual" ] || continue
-    case "$manual" in *:*) h="$manual" ;; *) h="$manual:5555" ;; esac
-    tmo 15 adb connect "$h" 2>&1 | sed 's/^/     /'
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-      if works "$h"; then connected "$h"; return; fi
-      case "$(adb devices 2>/dev/null | grep -F "$h")" in
-        *unauthorized*) [ "$_" = 1 ] && echo "     The TV asks \"Allow debugging?\" - tick \"Always allow\" and press OK (waiting...)"; sleep_s 3 ;;
-        *) break ;;
-      esac
-    done
-    case "$h" in
-      *:5555) warn "nothing answered on $h. On Android 11+ use Wireless debugging (its screen shows IP:PORT);"
-              warn "on older TVs check that USB debugging / Network debugging is ON and the IP is right." ;;
-      *) warn "that did not work; if it says 'failed to authenticate', open the pairing screen on the TV" ;;
-    esac
+    HOST_IN="$(ask_str "$(L "TV IP:port (? = how to find it, Enter = search again):" "IP:порт ТВ (? — где взять, Enter — искать снова):")")" || exit 1
+    [ "$HOST_IN" = "?" ] && { tv_help; HOST_IN=""; }
   done
 }
 
 # ---------------------------------------------------------------- checks (also picks the profile and run/ folder)
 step_checks() {
-  say "Checking the TV"
-  local model sdk build lb
+  local model sdk lb pre
   DEV="$(Tq 'getprop ro.product.device' | tr -c 'A-Za-z0-9._\n-' '_')"; model="$(Tq 'getprop ro.product.model')"
-  sdk="$(Tq 'getprop ro.build.version.sdk')"; build="$(Tq 'getprop ro.build.display.id')"
-  echo "     $model ($DEV), SDK $sdk, $build"
-  [ -n "$sdk" ] && [ -n "$DEV" ] || die "the TV did not answer"
-  [ "$sdk" -ge 26 ] || die "this TV runs Android SDK $sdk (older than Android 8): the panel needs SDK 26 or newer, so it cannot be installed here. Nothing was changed."
+  sdk="$(Tq 'getprop ro.build.version.sdk')"
+  [ -n "$sdk" ] && [ -n "$DEV" ] || die "$(L "the TV did not answer" "ТВ не отвечает")"
+  say "$model ($DEV), SDK $sdk"
+  [ "$sdk" -ge 26 ] || die "$(L "Android older than 8 (SDK $sdk): the panel cannot run here. Nothing was changed." "Android старше 8 (SDK $sdk): панель тут не работает. Ничего не изменено.")"
   lb="$(Tq 'pm list features' | grep -c 'android.software.leanback' || true)"
-  [ "$lb" -gt 0 ] || { warn "this device does not say it is a TV (no leanback feature): a phone or tablet is not what this is for."; ask_yn "Continue anyway?" N || die "stopped before changing anything"; }
+  if [ "$lb" = 0 ]; then ask_yn "$(L "This is not a TV. Continue?" "Это не телевизор. Продолжить?")" N || die "$(L stopped остановлено)"; fi
   RUN="run/$DEV"; SHOTS="shots/$DEV-$STAMP"; mkdir -p "$RUN"
   if [ "$DEV" = G17 ]; then
-    PROFILE=tcl; CFG=work/tcl-c8l
-    ok "this is my TCL C8L: full profile (work/tcl-c8l)"
+    PROFILE=tcl; CFG=work/tcl-c8l; ok "$(L "my TCL C8L: full profile" "мой TCL C8L: полный профиль")"
   else
     PROFILE=generic; CFG=work/generic
-    echo "     Not my TCL, so the 'generic' profile: the panel with my theme as Home, the clock screensaver,"
-    echo "     and (if you agree) Google's ad / auto-install packages switched off. The TV maker's own apps,"
-    echo "     the TV/HDMI inputs and the streaming apps are left alone."
-    if [ "${MODE:-setup}" = setup ]; then ask_yn "Continue on this TV?" Y || die "stopped before changing anything"; fi
+    info "$(L "Generic profile: panel + theme. TV maker's apps, inputs and streaming apps are not touched." \
+              "Общий профиль: панель + тема. Приложения производителя, входы и стриминг не трогаю.")"
   fi
   if [ "$FROM" != deps ] && [ "$FROM" != connect ] && [ "$FROM" != checks ] && [ -f "$RUN/answers.env" ]; then
-    . "$RUN/answers.env"; ok "answers from the last run reused ($RUN/answers.env)"
+    . "$RUN/answers.env"; ok "$(L "answers from the last run" "ответы с прошлого запуска")"
   fi
-  local pre; pre="$(Tq 'pm list packages -d' | grep -c package: || true)"
-  [ "$pre" = 0 ] || echo "     $pre packages were already disabled before this run (left as they are; --undo does not touch them)"
-  ok "TV is reachable and supported"
+  pre="$(Tq 'pm list packages -d' | grep -c package: || true)"
+  [ "$pre" = 0 ] || info "$(L "$pre apps were already off (left as they are)" "$pre приложений уже были выключены (не трогаю)")"
 }
 
 # ---------------------------------------------------------------- backup
 step_backup() {
   local d="backup/$DEV-$STAMP"; mkdir -p "$d"
-  say "Backing up the TV's state to $d"
+  say "$(L "Backup" "Резервная копия"): $d"
   T 'pm list packages -f -u' > "$d/packages-all.txt"
   T 'pm list packages -d' > "$d/packages-disabled.txt"
   T 'pm list packages -s' > "$d/packages-system.txt"
@@ -267,14 +251,14 @@ step_backup() {
   T 'cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME' > "$d/home-activities.txt"
   home_now > "$d/home-resolved.txt"
   T 'wm size; wm density; settings get secure display_density_forced' > "$d/display.txt"
-  [ -s "$d/packages-all.txt" ] || die "backup came back empty"
+  [ -s "$d/packages-all.txt" ] || die "$(L "backup came back empty" "копия пустая")"
   # What --undo needs, recorded once: the state from before the first run, not after a half-done one.
   [ -f "$RUN/pre-disabled.txt" ] || sed 's/^package://' "$d/packages-disabled.txt" | tr -d '\r' | sort -u > "$RUN/pre-disabled.txt"
   [ -f "$RUN/screensaver-before.txt" ] || Tq 'settings get secure screensaver_components' > "$RUN/screensaver-before.txt"
   if [ ! -f "$RUN/stock-home.txt" ]; then
     case "$(cat "$d/home-resolved.txt")" in com.gathin.tvhome/*|android/*|"") ;; *) cp "$d/home-resolved.txt" "$RUN/stock-home.txt" ;; esac
   fi
-  ok "$(wc -l < "$d/packages-all.txt" | tr -d ' ') packages recorded"
+  ok "$(wc -l < "$d/packages-all.txt" | tr -d ' ') $(L packages пакетов)"
 }
 
 # ---------------------------------------------------------------- questions
@@ -291,40 +275,34 @@ com.goodtoolapps.zeus:Internet Browser
 org.moonfin.androidtv:Moonfin
 com.github.damontecres.wholphin:Wholphin"
 step_questions() {
-  say "A few questions"
+  say "$(L "Questions" "Вопросы")"
   : > "$RUN/apps-off.txt"
   GOOGLE_ADS=0
   if [ "$PROFILE" = tcl ]; then
-    if ask_yn "Turn off the same preloaded apps as on the living-room TV (Prime Video, Netflix, YouTube Music, Play Games, TCL USB player)?" Y; then
+    if ask_yn "$(L "Turn off Prime Video, Netflix, YouTube Music, Play Games, TCL USB player (as at home)?" "Выключить Prime Video, Netflix, YouTube Music, Play Games, TCL USB player (как дома)?")" Y; then
       printf '%s\n' "$APPS_OPTIONAL" | cut -d: -f1 > "$RUN/apps-off.txt"
     else
       printf '%s\n' "$APPS_OPTIONAL" | while IFS=: read -r p name; do
-        if ask_yn "  turn off $name?" Y; then echo "$p" >> "$RUN/apps-off.txt"; fi
+        if ask_yn "  $(L "turn off" "выключить") $name?" Y; then echo "$p" >> "$RUN/apps-off.txt"; fi
       done
     fi
   else
-    echo "     Google's partner-app auto-installer, partner attribution and feedback uploader can be switched off"
-    echo "     (nothing anyone uses; --undo turns them back on)."
-    if ask_yn "Switch them off?" Y; then GOOGLE_ADS=1; fi
+    ask_yn "$(L "Turn off Google's partner-app auto-installer and feedback uploader?" "Выключить автоустановщик партнёрских приложений и отправку отзывов Google?")" Y && GOOGLE_ADS=1
   fi
   save_answer GOOGLE_ADS "$GOOGLE_ADS"
   local mactz tvtz
   mactz="$(readlink /etc/localtime 2>/dev/null | sed 's#.*/zoneinfo/##')"; tvtz="$(Tq 'getprop persist.sys.timezone')"
   SET_TZ=""
   if [ -n "$mactz" ] && [ "$mactz" != "$tvtz" ]; then
-    ask_yn "The TV's time zone is $tvtz, this Mac's is $mactz. Set the TV to $mactz?" "$([ "$PROFILE" = tcl ] && echo Y || echo N)" && SET_TZ="$mactz"
+    ask_yn "$(L "Time zone: TV $tvtz, Mac $mactz. Set the TV to $mactz?" "Часовой пояс: ТВ $tvtz, Mac $mactz. Поставить на ТВ $mactz?")" "$([ "$PROFILE" = tcl ] && echo Y || echo N)" && SET_TZ="$mactz"
   fi
   save_answer SET_TZ "$SET_TZ"
-  echo "     With the new Home, the remote's Settings button may stop opening Settings (the panel has its own"
-  echo "     Settings tile). A key helper can bring the button back, but on some TVs (like my TCL) a HELD"
-  echo "     volume button then changes one step per press instead of ramping."
-  if ask_yn "Bring the Settings button back?" N; then SETTINGS_KEY=1; else SETTINGS_KEY=0; fi
+  if ask_yn "$(L "Keep the remote's Settings button working? (on some TVs holding volume then moves one step at a time)" "Оставить рабочей кнопку «Настройки» на пульте? (на некоторых ТВ громкость при удержании будет меняться по шагу)")" N; then SETTINGS_KEY=1; else SETTINGS_KEY=0; fi
   save_answer SETTINGS_KEY "$SETTINGS_KEY"
-  if ask_yn "Open the Play Store on the TV for my apps (Jellyfin, VLC, Happ, File Manager+, Internet Browser, Moonfin, Wholphin), so you press Install for the ones you want?" "$([ "$PROFILE" = tcl ] && echo Y || echo N)"; then OPEN_PLAY=1; else OPEN_PLAY=0; fi
+  if ask_yn "$(L "Open my apps in the Play Store (Jellyfin, VLC, Happ, ...) to install them?" "Открыть мои приложения в Play Store (Jellyfin, VLC, Happ, ...) для установки?")" "$([ "$PROFILE" = tcl ] && echo Y || echo N)"; then OPEN_PLAY=1; else OPEN_PLAY=0; fi
   save_answer OPEN_PLAY "$OPEN_PLAY"
-  if ask_yn "Stop after each batch so you can look at the TV? (otherwise it checks the TV by itself)" N; then PAUSE=1; else PAUSE=0; fi
+  if ask_yn "$(L "Pause after each step to look at the TV?" "Делать паузу после каждого шага, чтобы посмотреть на ТВ?")" N; then PAUSE=1; else PAUSE=0; fi
   save_answer PAUSE "$PAUSE"
-  ok "answers saved in $RUN/answers.env"
 }
 
 # ---------------------------------------------------------------- wifi (setupwraith owns networks joined in setup)
@@ -334,31 +312,23 @@ wifi_owned() {  # prints "id<TAB>ssid" of saved networks whose creator is setupw
     | grep 'setupwraith' | cut -f1,2 | sort -u
 }
 step_wifi() {
-  if ! has_pkg "$SETUP_PKG"; then ok "no Google TV setup wizard on this TV - nothing to check for Wi-Fi"; return; fi
-  say "Checking which app owns the saved Wi-Fi networks"
+  has_pkg "$SETUP_PKG" || return 0
   local cur owned
   while :; do
     cur="$(Tq 'cmd wifi status' | sed -n 's/.*connected to \(".*"\).*/\1/p' | head -n 1)"
     owned="$(wifi_owned)"
-    [ -z "$owned" ] && { ok "no network belongs to the setup wizard (setupwraith) - safe to disable it"; return; }
+    [ -z "$owned" ] && { ok "Wi-Fi"; return; }
     if printf '%s\n' "$owned" | cut -f2 | grep -qxF "$cur"; then
-      warn "the Wi-Fi the TV is on now ($cur) was saved during the TV's first setup. The panel needs that setup"
-      warn "wizard switched off, and Android would then forget this network and the TV would drop off Wi-Fi."
-      cat <<EOF
-     Fix it on the TV (needs the Wi-Fi password):
-      1. Settings > Network & Internet > $cur > Forget network
-      2. In the same list pick $cur again and type the password.
-      3. Developer options > Wireless debugging: turn it ON again (it switches off when Wi-Fi drops).
-EOF
-      pause "Done that?"
-      unset TV_HOST; step_connect
+      warn "$(L "Wi-Fi $cur was saved during the TV's first setup and would be lost. On the TV:" "Wi-Fi $cur сохранён при первой настройке ТВ и пропадёт. На ТВ:")"
+      info "$(L "Settings > Network > $cur > Forget, join $cur again, turn Wireless debugging back on." "Настройки > Сеть > $cur > Удалить, подключиться к $cur заново, снова включить Отладку по Wi-Fi.")"
+      pause "$(L Done? Готово?)"
+      unset TV_HOST; HOST_IN=""; step_connect
       continue
     fi
-    printf '%s\n' "$owned" | while IFS="$(printf '\t')" read -r id ssid; do echo "     saved by the setup wizard: $ssid (id $id)"; done
-    if ask_yn "These old networks (not the current one) would be forgotten when the setup wizard is switched off. Forget them now?" Y; then
+    if ask_yn "$(L "Forget old Wi-Fi networks from the first setup: $(printf '%s\n' "$owned" | cut -f2 | tr '\n' ' ')?" "Удалить старые сети Wi-Fi с первой настройки: $(printf '%s\n' "$owned" | cut -f2 | tr '\n' ' ')?")" Y; then
       printf '%s\n' "$owned" | cut -f1 | while read -r id; do T "cmd wifi forget-network $id" </dev/null; done
     else
-      die "keep them by forgetting and re-joining each one in Settings > Network & Internet, then resume with --from wifi"
+      die "$(L "forget and re-join them in Settings > Network, then --from wifi" "удали и подключи их заново в Настройки > Сеть, потом --from wifi")"
     fi
   done
 }
@@ -370,25 +340,23 @@ make_list() {  # make_list <out> <source list...>: keep only installed packages,
 }
 health() {  # the TV answers and Home resolves to something sane
   local h; h="$(home_now)"
-  [ -n "$h" ] || die "the TV stopped answering or Home resolves to nothing - check the screen; undo with ./setup.sh --undo"
-  case "$h" in *RecoveryActivity*) die "the setup wizard's recovery screen took Home - re-enable the stock launcher (./setup.sh --undo), do not reboot" ;; esac
+  [ -n "$h" ] || die "$(L "the TV stopped answering; undo: $SELF --undo" "ТВ перестал отвечать; откат: $SELF --undo")"
+  case "$h" in *RecoveryActivity*) die "$(L "the setup wizard took Home - do not reboot, run $SELF --undo" "Home захватил мастер настройки — не перезагружай, запусти $SELF --undo")" ;; esac
 }
 run_batch() {  # run_batch <list> <name>
   local list="$1" name="$2"
-  if [ "$(grep -vc '^#' "$list")" = 0 ]; then echo "     $name: nothing installed from this batch"; return; fi
-  say "Disabling: $name ($(grep -vc '^#' "$list") packages)"
+  [ "$(grep -vc '^#' "$list")" = 0 ] && return 0
+  say "$(L "Turning off" "Выключаю"): $name ($(grep -vc '^#' "$list"))"
   tools/disable.sh "$list" 2>&1 | grep -E 'new state|rror|efus|kip' | sed 's/^/     /'
   health; shot "$name"
-  [ "${PAUSE:-0}" = 1 ] && pause "Look at the TV: does Home work? (Ctrl-C to stop; undo with ./setup.sh --undo)"
+  [ "${PAUSE:-0}" = 1 ] && pause "$(L "Check the TV" "Посмотри на ТВ")"
   return 0
 }
 step_debloat() {
   installed > "$RUN/installed.txt"
-  [ -s "$RUN/installed.txt" ] || die "could not read the package list"
+  [ -s "$RUN/installed.txt" ] || die "$(L "could not read the app list" "не удалось прочитать список приложений")"
   local b
   if [ "$PROFILE" = tcl ]; then
-    local missing; missing="$(pkgs_of "$CFG/debloat.txt" | grep -vxF -f "$RUN/installed.txt" || true)"
-    [ -n "$missing" ] && echo "     not on this TV (skipped): $(echo $missing)"
     for b in 01-telemetry 02-content 03-demo 04-helpers; do
       make_list "$RUN/$b.txt" "$CFG/batches/$b.txt"; run_batch "$RUN/$b.txt" "$b"
     done
@@ -396,11 +364,11 @@ step_debloat() {
   elif [ "${GOOGLE_ADS:-0}" = 1 ]; then
     make_list "$RUN/01-google-ads.txt" "$CFG/batches/01-google-ads.txt"; run_batch "$RUN/01-google-ads.txt" 01-google-ads
   fi
-  [ -n "$(wifi_owned)" ] && die "a Wi-Fi network still belongs to setupwraith - run ./setup.sh --from wifi"
+  [ -n "$(wifi_owned)" ] && die "$(L "Wi-Fi still belongs to the setup wizard: --from wifi" "Wi-Fi всё ещё у мастера настройки: --from wifi")"
   make_list "$RUN/06-setupwraith.txt" "$CFG/batches/06-setupwraith.txt"; run_batch "$RUN/06-setupwraith.txt" 06-setupwraith
   if [ -n "${SET_TZ:-}" ]; then
     T 'settings put global auto_time_zone 0' >/dev/null; T "cmd alarm set-timezone $SET_TZ" >/dev/null
-    ok "time zone: $(Tq 'getprop persist.sys.timezone')"
+    ok "$(L "time zone" "часовой пояс"): $(Tq 'getprop persist.sys.timezone')"
   fi
 }
 
@@ -427,21 +395,21 @@ PYEOF
 }
 step_launcher() {
   if [ "${OPEN_PLAY:-0}" = 1 ]; then
-    say "Apps from the Play Store"
+    say "Play Store"
     printf '%s\n' "$MY_APPS" | while IFS=: read -r p name; do
-      if has_pkg "$p"; then ok "$name already installed"; continue; fi
-      if [ "$PROFILE" = generic ] && ! ask_yn "  open $name in the Play Store?" Y; then continue; fi
+      has_pkg "$p" && { ok "$name"; continue; }
+      if [ "$PROFILE" = generic ] && ! ask_yn "  $name?" Y; then continue; fi
       T "am start -a android.intent.action.VIEW -d market://details?id=$p" >/dev/null </dev/null
-      echo "     The Play Store shows $name on the TV: press Install. Waiting for it (Enter to skip)..."
+      info "$(L "Press Install on the TV (Enter = skip)..." "Нажми «Установить» на ТВ (Enter — пропустить)...")"
       while ! has_pkg "$p"; do
-        if [ "${ASSUME_DEFAULTS:-0}" = 1 ]; then break; fi
-        if tty_read _ -t 5; then break; fi
+        [ "${ASSUME_DEFAULTS:-0}" = 1 ] && break
+        tty_read _ -t 5 && break
       done
-      has_pkg "$p" && ok "$name installed"
+      has_pkg "$p" && ok "$name"
     done
   fi
 
-  say "Building the panel and making it Home (a few minutes the first time)"
+  say "$(L "Building and installing the panel (a few minutes the first time)" "Собираю и ставлю панель (в первый раз несколько минут)")"
   rm -rf "$RUN/theme"; cp -R work/tcl-c8l/theme "$RUN/theme"
   [ "$PROFILE" = generic ] && generic_theme
   # The Home key helper is always on: the power button (Turn off / Restart) works through it. Without the
@@ -458,28 +426,23 @@ step_launcher() {
   case " $KNOWN_STOCK com.gathin.tvhome android " in
     *" $hp "*) ;;
     *)
-      [ "$hp" = "$SETUP_PKG" ] && die "the Google TV setup wizard owns Home - finish the TV's first setup on screen, then --from debloat"
-      warn "Home belongs to '$hp', a home screen this script does not know (a TV maker's own one)."
-      echo "     The panel can be installed next to it and set as the default Home, but '$hp' stays enabled:"
-      echo "     on some TVs the Home button then still opens the old one, and the panel opens from the apps list."
-      ask_yn "Install the panel next to it?" Y || die "stopped; Home was left as it is"
+      [ "$hp" = "$SETUP_PKG" ] && die "$(L "finish the TV's first setup on screen, then --from debloat" "заверши первую настройку ТВ на экране, потом --from debloat")"
+      ask_yn "$(L "Home is the TV maker's own ($hp); it stays on next to the panel. Continue?" "Домашний экран производителя ($hp) останется рядом с панелью. Продолжить?")" Y || die "$(L stopped остановлено)"
       stock_env=none ;;
   esac
   env ${stock_env:+STOCK_LAUNCHER=$stock_env} HOME_KEY_SERVICE=1 RESTORE_KEY_SERVICES=1 launcher/build-and-install.sh \
-    || die "the panel install failed (the old Home was left in place)"
+    || die "$(L "panel install failed (old Home left in place)" "установка панели не удалась (старый Home на месте)")"
   local sp; sp="$(stock_pkg || true)"
   if [ -n "$sp" ] && Tq 'pm list packages -d' | grep -qx "package:$sp"; then STOCK_OFF=1; else STOCK_OFF=0; fi
   save_answer STOCK_OFF "$STOCK_OFF"
   T 'settings put secure screensaver_components com.gathin.tvhome/.ClockDream' >/dev/null
-  ok "clock screensaver set"
-  say "Pushing the theme (dock, wallpaper, layout)"
-  tools/theme.sh "$RUN/theme" 2>&1 | tail -n 1 | sed 's/^/     /'
+  tools/theme.sh "$RUN/theme" >/dev/null 2>&1 || warn "$(L "theme push failed: --from launcher" "тема не загрузилась: --from launcher")"
   make_list "$RUN/07-dreamx.txt" "$CFG/batches/07-dreamx.txt"; run_batch "$RUN/07-dreamx.txt" 07-dreamx
   T 'input keyevent HOME' >/dev/null; sleep_s 2
   case "$(focused)" in
-    *com.gathin.tvhome*) ok "Home shows the panel"; shot launcher ;;
-    *) if [ -n "$stock_env" ]; then warn "the Home button still opens $hp on this TV; the panel is in the apps list and opens on boot"
-       else die "Home is not showing the panel: $(focused)"; fi ;;
+    *com.gathin.tvhome*) ok "$(L "the panel is Home" "панель стала домашним экраном")"; shot launcher ;;
+    *) if [ -n "$stock_env" ]; then warn "$(L "Home still opens $hp; the panel is in the apps list" "Home всё ещё открывает $hp; панель есть в списке приложений")"
+       else die "$(L "Home is not the panel" "Home — не панель"): $(focused)"; fi ;;
   esac
 }
 
@@ -494,74 +457,55 @@ check_disabled() {
   local now back n
   now="$(Tq 'pm list packages -d' | sed 's/^package://' | sort -u)"
   back="$(comm -23 <(expected_off) <(printf '%s\n' "$now"))"
-  if [ -n "$back" ]; then warn "enabled again: $(echo $back)"; return 1; fi
+  if [ -n "$back" ]; then warn "$(L "on again" "снова включены"): $(echo $back)"; return 1; fi
   n="$(expected_off | grep -c . || true)"
-  ok "$n packages disabled as planned"
+  ok "$(L "$n apps off as planned" "$n приложений выключено как надо")"
 }
 step_verify() {
-  say "Verifying"
+  say "$(L Checking Проверка)"
   check_disabled
-  echo "     waiting 15 s so Android writes the package state to disk..."
   sleep_s 15; T sync >/dev/null
-  if ask_yn "Reboot the TV now to check that everything survives a restart? (Wireless debugging switches off on reboot; you will turn it on again)" Y; then
+  if ask_yn "$(L "Reboot the TV to check everything survives?" "Перезагрузить ТВ для проверки?")" Y; then
     T --reboot >/dev/null 2>&1
-    echo "     rebooting... when the TV is back: Settings > System > Developer options > Wireless debugging ON"
-    echo "     (older TVs with USB / Network debugging need nothing)"
+    info "$(L "After the reboot turn Wireless debugging on again (new port)." "После перезагрузки снова включи Отладку по Wi-Fi (порт будет новый).")"
     sleep_s 40
-    unset TV_HOST; step_connect
-    check_disabled || warn "the firmware re-enabled the packages above at boot; ./setup.sh --from debloat disables them again"
-    if Tq 'logcat -b events -d' | grep wm_set_resumed_activity | head -n 3 | grep -q com.gathin.tvhome; then ok "the TV powers on into the panel"
-    else warn "the first screen after boot was: $(Tq 'logcat -b events -d' | grep -m3 wm_set_resumed_activity | tail -n 1)"; fi
-    [ "$(Tq 'logcat -d' | grep -c RecoveryActivity)" = 0 ] || warn "setupwraith's RecoveryActivity showed up in the log"
-    case "$(focused)" in *com.gathin.tvhome*) ok "Home: com.gathin.tvhome" ;; *) warn "focused: $(focused)" ;; esac
+    unset TV_HOST; HOST_IN=""; step_connect
+    check_disabled || warn "$(L "firmware turned them back on: --from debloat" "прошивка включила их обратно: --from debloat")"
+    case "$(focused)" in *com.gathin.tvhome*) ok "$(L "boots into the panel" "загружается в панель")" ;; *) warn "$(focused)" ;; esac
   fi
 }
 
 # ---------------------------------------------------------------- close
 step_close() {
-  say "Closing debugging on the TV"
-  local ip="${TV_HOST%:*}" port="${TV_HOST##*:}"
-  [ -n "$ip" ] || ip="${TV_IP:-}"
-  cat <<EOF
-
-  On the TV: Settings > System (or Device Preferences) > Developer options
-   1. "Revoke USB debugging authorisations" -> OK
-   2. Wireless debugging -> OFF   (or Network debugging / ADB over network -> OFF)
-   3. USB debugging -> OFF
-
-EOF
-  pause "Done?"
+  local ip="${TV_HOST%:*}" port="${TV_HOST##*:}" rc
+  say "$(L "Closing debugging" "Закрываю отладку")"
+  info "$(L "On the TV, Developer options: Revoke USB debugging authorisations; Wireless debugging OFF; USB debugging OFF." \
+            "На ТВ, Для разработчиков: Отозвать доступ для отладки по USB; Отладка по Wi-Fi — выкл; Отладка по USB — выкл.")"
+  pause "$(L Done? Готово?)"
   adb disconnect "$TV_HOST" >/dev/null 2>&1
-  local rc=1
   if [ "$port" != 5555 ]; then
     while :; do
-      "$PY" -I tools/adb-closed.py "$ip" "$port"; rc=$?
+      "$PY" -I tools/adb-closed.py "$ip" "$port" >/dev/null 2>&1; rc=$?
       [ "$rc" = 0 ] && break
-      ask_yn "Port $port does not report closed yet. Check again?" Y || break
+      ask_yn "$(L "Port $port still open. Check again?" "Порт $port ещё открыт. Проверить снова?")" Y || break
     done
   fi
-  echo
-  pause "Now restart the TV (hold Power > Restart), wait until it has booted"
+  pause "$(L "Restart the TV (hold Power > Restart) and wait for it" "Перезагрузи ТВ (держать Питание > Перезапуск) и дождись загрузки")"
   while :; do
-    "$PY" -I tools/adb-closed.py "$ip"; rc=$?
-    [ "$rc" = 0 ] && break
-    ask_yn "5555 did not report closed (the TV may still be booting). Check again?" Y || break
+    "$PY" -I tools/adb-closed.py "$ip" >/dev/null 2>&1; rc=$?
+    [ "$rc" = 0 ] && { ok "$(L "ADB closed" "ADB закрыт")"; break; }
+    ask_yn "$(L "Port 5555 still open (still booting?). Check again?" "Порт 5555 ещё открыт (ещё грузится?). Проверить снова?")" Y || break
   done
-  if [ -n "$(mdns_lines _adb-tls-connect | grep "^$ip:" || true)" ]; then warn "Wireless debugging is advertised again - switch it off"; else ok "Wireless debugging stays off"; fi
-  cat <<EOF
-
-  Done. If you unplugged the TV's network cable, plug it back in.
-  Screenshots: $SHOTS    Backup: backup/$DEV-*    This TV's run: $RUN
-  Undo everything later (from this Mac, this folder): ./setup.sh --undo
-EOF
+  echo
+  ok "$(L "Done. Undo later from this Mac: $SELF --undo" "Готово. Откат потом с этого Mac: $SELF --undo")"
 }
 
 # ---------------------------------------------------------------- undo
 step_undo() {
-  say "Putting the TV back the way it was before setup.sh"
+  say "$(L "Putting the TV back" "Возвращаю ТВ как было")"
   if [ ! -f "$RUN/pre-disabled.txt" ]; then
-    [ "$PROFILE" = tcl ] && die "no $RUN from a setup.sh run on this Mac; for my TCL use work/tcl-c8l/restore.sh"
-    die "this Mac has no record of a setup.sh run on this TV ($RUN is missing) - nothing to undo from here"
+    [ "$PROFILE" = tcl ] && die "$(L "no record on this Mac; for my TCL use work/tcl-c8l/restore.sh" "нет записи на этом Mac; для моего TCL: work/tcl-c8l/restore.sh")"
+    die "$(L "this Mac has no record of a setup on this TV ($RUN)" "на этом Mac нет записи о настройке этого ТВ ($RUN)")"
   fi
   [ -f "$RUN/installed.txt" ] || installed > "$RUN/installed.txt"
   local stock pkgs p ss
@@ -570,50 +514,45 @@ step_undo() {
   if [ -n "$stock" ]; then
     T "pm enable --user 0 ${stock%%/*}" >/dev/null
     T "cmd package set-home-activity --user 0 $stock" >/dev/null
-    ok "Home handed back to ${stock%%/*}"
-  else
-    warn "no record of the old Home; Android will offer a choice when the Home button is pressed"
+    ok "Home: ${stock%%/*}"
   fi
   # 2. Every package setup.sh disabled, one pm call each; ones that were off before stay off.
   pkgs="$(cat "$RUN"/0[1-7]-*.txt 2>/dev/null | grep -vE '^\s*(#|$)' | grep -vxF -f "$(pre_list)" | sort -u)"
-  for p in $pkgs; do T "pm enable --user 0 $p" >/dev/null && echo "     enabled $p"; done
+  for p in $pkgs; do T "pm enable --user 0 $p" >/dev/null && info "$(L "on" "вкл"): $p"; done
   # 3. The screensaver as it was.
   ss="$(tr -d '\r\n' < "$RUN/screensaver-before.txt" 2>/dev/null || true)"
   case "$ss" in ""|null) T 'settings delete secure screensaver_components' >/dev/null ;;
     *) T "settings put secure screensaver_components $ss" >/dev/null ;; esac
-  ok "screensaver restored"
   # 4. The panel itself.
-  if ask_yn "Remove the panel app (com.gathin.tvhome) from the TV too?" Y; then
-    T 'pm uninstall com.gathin.tvhome' | sed 's/^/     /'
+  if ask_yn "$(L "Remove the panel app too?" "Удалить и саму панель?")" Y; then
+    T 'pm uninstall com.gathin.tvhome' >/dev/null
   fi
-  [ -n "${SET_TZ:-}" ] && T 'settings put global auto_time_zone 1' >/dev/null && ok "time zone back on automatic"
-  T 'input keyevent HOME' >/dev/null; sleep_s 2
-  echo "     Home resolves to: $(home_now)"
-  echo "     still disabled: $(Tq 'pm list packages -d' | sed 's/^package://' | tr '\n' ' ')"
-  mv "$RUN" "$RUN-undone-$STAMP" && ok "done; the record was kept as $RUN-undone-$STAMP"
-  RUN="$RUN-undone-$STAMP"
+  [ -n "${SET_TZ:-}" ] && T 'settings put global auto_time_zone 1' >/dev/null
+  T 'input keyevent HOME' >/dev/null
+  mv "$RUN" "$RUN-undone-$STAMP"; RUN="$RUN-undone-$STAMP"
+  ok "$(L "done; Home is" "готово; Home"): $(home_now)"
 }
 
 # ---------------------------------------------------------------- main
 FROM=deps; TO=close; MODE=setup
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) if [ "$RU" = 1 ]; then sed -n '2,5p' "$ROOT/setup-ru.sh"; else sed -n '2,11p' "$ROOT/setup.sh"; fi | sed 's/^# \{0,1\}//'; exit 0 ;;
     --undo) MODE=undo; shift ;;
     --from|--to)
       case " $STEPS " in *" ${2:-} "*) ;; *) echo "steps: $STEPS" >&2; exit 2 ;; esac
       if [ "$1" = --from ]; then FROM="$2"; else TO="$2"; fi; shift 2 ;;
-    *) echo "usage: ./setup.sh [--from STEP] [--to STEP] | --undo   (steps: $STEPS)" >&2; exit 2 ;;
+    *) echo "$(L usage использование): $SELF [--from STEP] [--to STEP] | --undo   (steps: $STEPS)" >&2; exit 2 ;;
   esac
 done
+ask_host
 if [ "$MODE" = undo ]; then
   for s in deps connect checks; do CUR_STEP="$s"; "step_$s"; done
   [ -f "$RUN/answers.env" ] && . "$RUN/answers.env"
   step_undo
-  ask_yn "Close debugging on the TV now?" Y && step_close
+  ask_yn "$(L "Close debugging on the TV now?" "Закрыть отладку на ТВ?")" Y && step_close
   exit 0
 fi
-[ "$FROM" = deps ] && intro
 started=0
 for s in $STEPS; do
   [ "$s" = "$FROM" ] && started=1
@@ -623,4 +562,4 @@ for s in $STEPS; do
   fi
   [ "$s" = "$TO" ] && break
 done
-[ "$TO" = close ] || say "Stopped after step '$TO' (--to). Continue with: ./setup.sh --from <next step>"
+[ "$TO" = close ] || say "$(L "Stopped after '$TO'. Continue: $SELF --from <next step>" "Остановлено после '$TO'. Дальше: $SELF --from <следующий шаг>")"

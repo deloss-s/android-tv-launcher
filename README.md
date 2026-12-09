@@ -9,14 +9,15 @@ Based on [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), trimmed d
 ## Set up a TV
 
 ```bash
-./setup.sh
+./setup.sh        # English
+./setup-ru.sh     # Russian, same script
 ```
 
-One script on the Mac, no AI needed. It explains every manual step on the TV as it comes up
-(Developer options, Wireless / USB debugging, pairing code, "Allow debugging?"), then does the rest itself:
-installs the Mac tools it is missing (adb, JDK 17, Android SDK, Python venv), connects, backs up the TV,
-switches off the bloat in batches, builds and installs the panel as Home, pushes the theme, sets the clock
-screensaver, checks it all survives a reboot and walks you through closing ADB again.
+One script on the Mac, no AI needed. It first asks for the TV's IP:port (`?` shows where to find it on
+the TV, Enter searches the network), then installs what the Mac is missing (adb, JDK 17, Android SDK,
+Python venv), connects (pairing code if needed), backs up the TV, switches off the bloat, builds and
+installs the panel as Home, pushes the theme, sets the clock screensaver, checks a reboot and walks you
+through closing ADB.
 
 The TV decides the profile:
 
@@ -25,7 +26,7 @@ The TV decides the profile:
 | My TCL C8L (device G17) | `work/tcl-c8l/`: the full TCL debloat + the panel, exactly like at home |
 | Any other Android TV / Google TV, e.g. a friend's | `work/generic/`: the panel with my theme (dock built from the apps that TV has), the clock screensaver, Google's ad / auto-install packages (asked). The TV maker's apps, inputs and streaming apps are left alone. |
 
-At a friend's: join their Wi-Fi on the Mac, run `./setup.sh`, follow what it says. Needs Android 8 (SDK 26)
+At a friend's: join their Wi-Fi on the Mac, run `./setup.sh` (or `./setup-ru.sh`), follow what it says. Needs Android 8 (SDK 26)
 or newer; a TV maker's own home screen that the script does not know stays enabled next to the panel.
 
 - `./setup.sh --from STEP` resumes, `./setup.sh --to STEP` stops early.
