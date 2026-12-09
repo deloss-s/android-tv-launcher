@@ -149,16 +149,16 @@ Jellyfin/VLC/Happ, builds and installs the launcher, pushes `theme/`, sets the c
 verifies across a reboot and walks you through closing debugging. If it stops, it prints
 `./setup.sh --from <step>` to resume; `./setup.sh --help` lists the steps.
 
-Keep the whole folder together: `setup.sh` uses `tools/`, `launcher/` and `work/tcl-c8l/`.
-`work/` is git-ignored, so a fresh `git clone` does not contain it — copy the folder, not the repo URL.
+Keep the whole folder together: `setup.sh` uses `tools/`, `launcher/` and `work/`. All of it is in the
+git repo, so a fresh `git clone` is enough. On another TV (a friend's) the same `./setup.sh` uses the
+generic profile; see the repo README.
 
 ## Reproduce this on a fresh TV, by hand
 
 Same model (TCL C8L / G17, Google TV 14). On another model the package names differ: compare
 `pm list packages` with `debloat.txt` first and drop or check (`dumpsys package <name>`) what differs.
 
-**Keep this folder.** `work/` and `backup/` are git-ignored: `debloat.txt`, `theme/`, the scripts and this
-README exist only on this Mac until you copy them (e.g. `tar czf ~/tcl-c8l.tgz work/tcl-c8l`).
+`backup/` is git-ignored and stays on this Mac; everything else here is in the repo.
 
 1. **Mac, once:**
    ```
@@ -223,7 +223,7 @@ What each part does under the hood, if you want to do it without the repo's scri
 | File | What |
 |---|---|
 | `../../setup.sh` | the one-shot installer for a fresh TV (see above) |
-| `run/` | what `setup.sh` generated on its last run: answers, the filtered batches, the theme it pushed |
+| `../../run/G17/` | what `setup.sh` generated on its last run on this TV (git-ignored): answers, the filtered batches, the theme it pushed, the undo record |
 | `debloat.txt` | the list that was applied, with reasons |
 | `batches/` | the same list in the small batches it was applied in |
 | `theme/` | `config.json` + `wallpaper.jpg` pushed to the launcher |

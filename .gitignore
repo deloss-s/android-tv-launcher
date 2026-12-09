@@ -10,6 +10,7 @@ backup/
 # session screenshots stay local; work/ is tracked except its runtime files
 shots/
 work/*/run/
+run/
 work/**/getevent.log
 # Perfetto traces from tools/trace.py: large, and they hold the TV's process list
 traces/

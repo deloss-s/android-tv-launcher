@@ -1,0 +1,2 @@
+# Google TV ambient screensaver: off so the panel's clock screensaver is used.
+com.google.android.apps.tv.dreamx

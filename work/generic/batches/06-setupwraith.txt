@@ -1,0 +1,3 @@
+# Google TV setup wizard: it answers the Home button ahead of any other launcher, so it has to go for the
+# panel to become Home. setup.sh checks first that it owns no saved Wi-Fi network.
+com.google.android.tungsten.setupwraith

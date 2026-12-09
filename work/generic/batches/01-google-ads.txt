@@ -1,0 +1,6 @@
+# Google TV packages that are safe to turn off on any Google TV / Android TV (none of them is needed to
+# watch, install apps or use the remote). Only the ones installed on the TV are touched.
+android.autoinstalls.config.google.gtvpai   # silently installs partner apps
+com.google.android.partnersetup        # partner attribution
+com.google.android.feedback            # Google feedback uploader
+com.android.tv.feedbackconsent         # feedback consent prompt

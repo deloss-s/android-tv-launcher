@@ -1,23 +1,38 @@
 # android-tv-launcher
 
-My TCL C8L Google TV (device G17, Android 14): debloated, with a clean custom launcher as Home,
-my theme (dock, wallpaper), a clock screensaver and a power button panel.
+My Android TV panel: a clean custom launcher as Home with my theme (dock, wallpaper), a clock
+screensaver and a power menu. Set up on my TCL C8L Google TV (G17, Android 14), and on any other
+Android TV with the same script.
 
 Based on [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), trimmed down to what this TV needs.
 
-## Set up a TV from scratch
+## Set up a TV
 
 ```bash
 ./setup.sh
 ```
 
-One script, no AI needed: installs the Mac tools it is missing (adb, JDK 17, Android SDK, Python venv),
-connects over Wireless debugging, backs up the TV, disables the bloat in batches, builds and installs the
-launcher, pushes the theme, verifies after a reboot and closes ADB again.
+One script on the Mac, no AI needed. It explains every manual step on the TV as it comes up
+(Developer options, Wireless / USB debugging, pairing code, "Allow debugging?"), then does the rest itself:
+installs the Mac tools it is missing (adb, JDK 17, Android SDK, Python venv), connects, backs up the TV,
+switches off the bloat in batches, builds and installs the panel as Home, pushes the theme, sets the clock
+screensaver, checks it all survives a reboot and walks you through closing ADB again.
+
+The TV decides the profile:
+
+| TV | What it gets |
+|---|---|
+| My TCL C8L (device G17) | `work/tcl-c8l/`: the full TCL debloat + the panel, exactly like at home |
+| Any other Android TV / Google TV, e.g. a friend's | `work/generic/`: the panel with my theme (dock built from the apps that TV has), the clock screensaver, Google's ad / auto-install packages (asked). The TV maker's apps, inputs and streaming apps are left alone. |
+
+At a friend's: join their Wi-Fi on the Mac, run `./setup.sh`, follow what it says. Needs Android 8 (SDK 26)
+or newer; a TV maker's own home screen that the script does not know stays enabled next to the panel.
 
 - `./setup.sh --from STEP` resumes, `./setup.sh --to STEP` stops early.
   Steps: `deps connect checks backup questions wifi debloat launcher verify close`.
-- Undo everything: `TV_HOST=<ip>:<port> work/tcl-c8l/restore.sh`.
+- `./setup.sh --undo` puts a TV back: old Home, every app setup.sh switched off back on, the old
+  screensaver, and (asked) removes the panel. It uses `run/<device>/`, which only this Mac has.
+  My TCL's original November setup is undone with `TV_HOST=<ip>:<port> work/tcl-c8l/restore.sh`.
 
 ## Layout
 
@@ -25,11 +40,12 @@ launcher, pushes the theme, verifies after a reboot and closes ADB again.
 |---|---|
 | `setup.sh` | The one-shot redeploy script |
 | `launcher/` | The launcher (`com.gathin.tvhome`), plain Java, `minSdk` 26 |
-| `work/tcl-c8l/` | This TV's config: `debloat.txt`, `batches/`, `theme/` (config.json, wallpaper), `restore.sh` |
+| `work/tcl-c8l/` | My TCL's config: `debloat.txt`, `batches/`, `theme/` (config.json, wallpaper), `restore.sh` |
+| `work/generic/batches/` | What the generic profile switches off on other TVs |
 | `work/tcl-c8l/README.md` | Notes: what was changed, how to tweak the dock/wallpaper, firmware updates |
 | `tools/` | ADB client (`tv.py`) and the disable / theme / restore helpers |
 
-`backup/` and `shots/` hold the TV's dumps and screenshots and stay local (git-ignored).
+`backup/`, `shots/` and `run/` (per TV: answers, what was switched off, the undo record) stay on this Mac (git-ignored).
 
 ## Rule
 
