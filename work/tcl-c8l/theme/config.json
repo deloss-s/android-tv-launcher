@@ -4,6 +4,7 @@
   "dock_apps": [
     "com.android.vending"
   ],
+  "home_pinned_only": true,
   "columns": 5,
   "live_tv_package": "com.tcl.tv",
   "hidden_apps": [
@@ -14,6 +15,7 @@
   ],
   "app_library": true,
   "show_library_pill": true,
+  "library_ok_opens": true,
   "dock_even_padding": true,
   "glass_style": "rim",
   "focus_overshoot": false,

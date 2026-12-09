@@ -340,8 +340,6 @@ step_questions() {
   save_answer SETTINGS_KEY "$SETTINGS_KEY"
   if ask_yn "$(L "Open my apps in the Play Store (Jellyfin, VLC, Happ, ...) to install them?" "Открыть мои приложения в Play Store (Jellyfin, VLC, Happ, ...) для установки?")" "$([ "$PROFILE" = tcl ] && echo Y || echo N)"; then OPEN_PLAY=1; else OPEN_PLAY=0; fi
   save_answer OPEN_PLAY "$OPEN_PLAY"
-  if ask_yn "$(L "Hide every app already on the TV from Home, except the Play Store? (apps installed later show up; hidden ones stay in All apps)" "Убрать с главного экрана все уже установленные приложения, кроме Play Store? (новые появятся сами, скрытые есть во «Всех приложениях»)")" Y; then HIDE_OLD=1; else HIDE_OLD=0; fi
-  save_answer HIDE_OLD "$HIDE_OLD"
   if ask_yn "$(L "Pause after each step to look at the TV?" "Делать паузу после каждого шага, чтобы посмотреть на ТВ?")" N; then PAUSE=1; else PAUSE=0; fi
   save_answer PAUSE "$PAUSE"
 }
@@ -427,13 +425,6 @@ json.dump(c, open(dst, "w"), indent=2)
 PYEOF
 }
 step_launcher() {
-  # "Already on the TV" means before this step: apps the Play Store installs just below are new, so they show.
-  # Taken once per TV and kept, so running --from launcher again later does not hide what was installed since.
-  if [ "${HIDE_OLD:-1}" != 1 ]; then HIDE_BEFORE=0
-  elif [ "${HIDE_BEFORE:-0}" = 0 ]; then
-    HIDE_BEFORE="$(Tq 'date +%s' | tr -dc 0-9)000"; [ "$HIDE_BEFORE" = 000 ] && HIDE_BEFORE=0
-  fi
-  save_answer HIDE_BEFORE "$HIDE_BEFORE"
   if [ "${OPEN_PLAY:-0}" = 1 ]; then
     say "Play Store"
     printf '%s\n' "$MY_APPS" | while IFS=: read -r p name; do
@@ -452,7 +443,6 @@ step_launcher() {
   say "$(L "Building and installing the panel (a few minutes the first time)" "Собираю и ставлю панель (в первый раз несколько минут)")"
   rm -rf "$RUN/theme"; cp -R work/tcl-c8l/theme "$RUN/theme"
   [ "$PROFILE" = generic ] && generic_theme
-  "$PY" -I -c 'import json,sys; p=sys.argv[1]; c=json.load(open(p)); c["hide_installed_before"]=int(sys.argv[2]); json.dump(c,open(p,"w"),indent=2)' "$RUN/theme/config.json" "$HIDE_BEFORE"
   # The Home key helper is always on: the power button (Turn off / Restart) works through it. Without the
   # Settings button it runs with key_filter false, so it filters no keys and volume hold-to-ramp stays.
   if [ "${SETTINGS_KEY:-0}" = 1 ]; then

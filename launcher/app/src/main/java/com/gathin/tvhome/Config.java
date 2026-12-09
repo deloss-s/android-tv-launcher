@@ -132,9 +132,9 @@ final class Config {
     boolean materialYou;
     /** Theme "seed_color": the Material You seed (default Material's baseline violet). */
     int seedColor = 0xFF6750A4;
-    /** Theme "hide_installed_before" (ms since epoch, 0 = off): apps first installed before it stay off Home unless
-     *  they are in dock_apps or added from the App library. A reinstall gets a new install time and shows again. */
-    long hideInstalledBefore;
+    /** Theme "home_pinned_only": Home shows only apps pinned from the App library (and dock_apps), like a phone's
+     *  home screen; every other app stays in the library. */
+    boolean homePinnedOnly;
     /** Show the Wi-Fi/Ethernet pill in the top bar (config.xml, show_network_pill). */
     final boolean showNetworkPill;
     /** Show the Inputs pill when the TV has inputs to list (config.xml, show_inputs_pill). */
@@ -732,7 +732,7 @@ final class Config {
         if (json != null) {
             made.materialYou = bool(json, "material_you", false);
             made.seedColor = color(json, "seed_color", made.seedColor);
-            made.hideInstalledBefore = Math.max(0L, json.optLong("hide_installed_before", 0L));
+            made.homePinnedOnly = bool(json, "home_pinned_only", false);
         }
         return made;
     }

@@ -198,8 +198,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private int docked, emptySlots;
     /** Never shown as tiles (res/values/config.xml, hidden_apps). */
     private final Set<String> hidden;
-    /** hide_installed_before (ms, 0 = off): apps first installed before it are kept off Home, dock_apps aside. */
-    private final long hideBefore;
+    /** home_pinned_only: only pinned apps (LibraryApps' added set) and dock_apps get a tile. */
+    private final boolean pinnedOnly;
     /** Apps pre-seeded into the App library's "added" set (config.xml library_apps); empty by default. */
     private final Set<String> libraryPreload;
     private final boolean animations;
@@ -231,7 +231,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.favourites = cfg.dockApps;
         this.fillDock = cfg.fillDock;
         this.hidden = new HashSet<>(cfg.hiddenApps);
-        this.hideBefore = cfg.hideInstalledBefore;
+        this.pinnedOnly = cfg.homePinnedOnly;
         this.libraryPreload = new HashSet<>(cfg.libraryApps);
         this.animations = cfg.animations;
         this.advancedEffects = cfg.animations && cfg.advancedEffects;
@@ -290,7 +290,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (ri.activityInfo == null) continue;
             String pkg = ri.activityInfo.packageName;
             if (pkg.equals(ctx.getPackageName()) || !ri.activityInfo.exported
-                    || !LibraryApps.visible(tvPackages.contains(pkg), hidden.contains(pkg) || installedBefore(pm, pkg),
+                    || !LibraryApps.visible(tvPackages.contains(pkg), hidden.contains(pkg) || pinnedOnly && !favourites.contains(pkg),
                             added.contains(pkg), removed.contains(pkg))) continue;
             ComponentName component = new ComponentName(pkg, ri.activityInfo.name);
             Cards.Card card = cardByPkg.get(pkg);
@@ -902,17 +902,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         hsv[1] = Math.min(1f, hsv[1] * 1.1f);
         hsv[2] = Math.max(0.5f, hsv[2]);
         return Color.HSVToColor(hsv);
-    }
-
-    /** True for an app that was already on the TV when hide_installed_before was set (dock_apps never count).
-     *  Uninstalling and installing it again gives it a new first-install time, so it shows. */
-    private boolean installedBefore(PackageManager pm, String pkg) {
-        if (hideBefore <= 0 || favourites.contains(pkg)) return false;
-        try {
-            return pm.getPackageInfo(pkg, 0).firstInstallTime < hideBefore;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
-        }
     }
 
     /** Tile corner radius at the design width (dp): 16, or 24 with material_you (MainActivity sets it). */

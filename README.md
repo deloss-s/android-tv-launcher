@@ -42,9 +42,9 @@ The theme (`work/tcl-c8l/theme/config.json`, used on every TV) turns on:
 - `"material_you": true` with `"seed_color"`: a Material 3 dark palette from one colour - tonal pills, a solid
   focus ring, rounder tiles, a tonal dock band; `make_wallpaper.py` draws the matching wallpaper.
 - `"columns": 5`, and only the Play Store in the dock.
-- `"hide_installed_before"` (set by setup.sh): every app already on the TV stays off Home; apps installed later,
-  or uninstalled and installed again, show up by themselves. Hidden ones are in All apps (`"app_library"`),
-  where "Add to Home" brings one back.
+- `"home_pinned_only"`: like a phone - every installed app is in the App library (the button under the
+  apps); press an app there to open it, hold it to pin it to Home or unpin it. Hold a tile on Home for
+  "Unpin from Home". Only the Play Store is pinned at first. Texts follow the TV's language (English or Russian).
 
 ## Layout
 
