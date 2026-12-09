@@ -127,6 +127,14 @@ final class Config {
     /** A round power button right of Settings, with Turn off / Restart (config.xml power_button, theme "power_button").
      *  Needs HomeKeyService bound (HOME_KEY_SERVICE=1); set after construction to keep the constructor as it is. */
     boolean powerButton;
+    /** Theme "material_you": Material 3 look (tonal pills, focus ring, rounder tiles) in colours from seed_color.
+     *  Set after construction, like powerButton. */
+    boolean materialYou;
+    /** Theme "seed_color": the Material You seed (default Material's baseline violet). */
+    int seedColor = 0xFF6750A4;
+    /** Theme "hide_installed_before" (ms since epoch, 0 = off): apps first installed before it stay off Home unless
+     *  they are in dock_apps or added from the App library. A reinstall gets a new install time and shows again. */
+    long hideInstalledBefore;
     /** Show the Wi-Fi/Ethernet pill in the top bar (config.xml, show_network_pill). */
     final boolean showNetworkPill;
     /** Show the Inputs pill when the TV has inputs to list (config.xml, show_inputs_pill). */
@@ -721,6 +729,11 @@ final class Config {
                 Math.max(0, Math.min(600, openOnStartNetworkWait)), openOnStartOnWake, iconOnlyVpn, clockFormat, backOpensClock, glowSnap);
         boolean powerButton = res.getBoolean(R.bool.power_button);
         made.powerButton = json == null ? powerButton : bool(json, "power_button", powerButton);
+        if (json != null) {
+            made.materialYou = bool(json, "material_you", false);
+            made.seedColor = color(json, "seed_color", made.seedColor);
+            made.hideInstalledBefore = Math.max(0L, json.optLong("hide_installed_before", 0L));
+        }
         return made;
     }
 

@@ -271,6 +271,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private BellDrawable bell;
     private MarigoldDrawable marigold;
     private int greetingColor;
+    /** material_you's palette, or null for the classic look. */
+    private Material material;
     /** The day the petal shower last played, so it greets the first Home of each day only. */
     private static LocalDate lastPetalShower;
     /** boot_to_live_tv: open the Live TV app on the first Home of each boot. */
@@ -451,6 +453,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private String clockFormat = "system";
     private java.util.Map<Integer, String> homeHoldAppKeys = java.util.Collections.emptyMap();
 
+    /** material_you: every top-bar pill tonal at rest and filled with the primary colour when focused. */
+    private void applyMaterialPills() {
+        if (material == null) return;
+        ViewGroup bar = findViewById(R.id.topButtons);
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View v = bar.getChildAt(i);
+            if (!(v instanceof TextView)) continue;
+            TextView pill = (TextView) v;
+            pill.setBackground(material.pill(density));
+            pill.setTextColor(material.pillText());
+            // top_bar_apps buttons show the app's own logo, untinted.
+            if (pill.getCompoundDrawableTintList() != null) pill.setCompoundDrawableTintList(material.pillText());
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -472,6 +489,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         settingsKeycodes = cfg.settingsKeycodes;
         settingsKeyPanel = cfg.settingsKeyPanel;
         COLUMNS = cfg.columns;
+        material = cfg.materialYou ? new Material(cfg.seedColor) : null;
+        AppAdapter.cornerDp = material != null ? 24f : 16f;
         animations = cfg.animations;
         advancedEffects = cfg.animations && cfg.advancedEffects;
         reducedMotion = cfg.reducedMotion;
@@ -510,6 +529,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         sky.setIntensity(cfg.skyIntensity);
         glass = findViewById(R.id.glass);
         glass.setStyle(cfg.glassStyle);
+        if (material != null) glass.setRing(material.primary);
         if (festive) glass.setAccent(festival.accentColor());
         ambient = findViewById(R.id.ambient);
         // The glow is one bitmap, so its alpha can be applied while drawing it. Otherwise every frame of
@@ -539,7 +559,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
         clockRefresh = new ClockRefresh(clockBlock);
-        greetingColor = greeting.getCurrentTextColor();
+        greetingColor = material != null ? material.tertiary : greeting.getCurrentTextColor();
+        if (material != null) {
+            greeting.setTextColor(greetingColor);
+            ((TextView) findViewById(R.id.date)).setTextColor(material.onSurfaceVariant);
+            ((TextView) findViewById(R.id.clock)).setTextColor(material.onSurface);
+        }
         if (!cfg.showGreeting) greeting.setVisibility(View.GONE);
         // Keep the other header layouts as designed: their extra lines change the block's centre.
         if (!cfg.showGreeting && !cfg.dateBelowClock && !cfg.shamsiDate && !cfg.lunarDate
@@ -681,8 +706,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onChildViewDetachedFromWindow(@NonNull View v) {
             }
         });
-        if (dockRow) grid.addItemDecoration(new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
-                singleRow, cfg.dockBandAll));
+        if (dockRow) {
+            DockDecoration dock = new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass,
+                    cfg.dockEvenPadding, cfg.dockBand, singleRow, cfg.dockBandAll);
+            if (material != null) dock.material(material.dockBand());
+            grid.addItemDecoration(dock);
+        }
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
         // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too).
         if (animations && !reducedMotion) {
@@ -966,6 +995,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     .build(), vpnCallback);
         }
+        applyMaterialPills();
         // Not after recreate(): the launch intent survives it and would open the settings again.
         if (savedInstanceState == null && !openLauncherSettingsIfAsked(getIntent()) && !openLibraryIfAsked(getIntent())) {
             openInputsIfAsked(getIntent());
@@ -2598,6 +2628,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             button.setOnClickListener(v -> open(new Intent(target)));
             // After the network pill and the VPN pill; the Hebrew bar runs the other way, so before both there.
             bar.addView(button, bar.indexOfChild(getResources().getBoolean(R.bool.rtl_menu_bar) ? btnVpn : btnWifi));
+            if (material != null) button.setBackground(material.pill(density));
             topAppButtons.add(button);
         }
     }

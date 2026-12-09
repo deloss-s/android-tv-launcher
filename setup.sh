@@ -340,6 +340,8 @@ step_questions() {
   save_answer SETTINGS_KEY "$SETTINGS_KEY"
   if ask_yn "$(L "Open my apps in the Play Store (Jellyfin, VLC, Happ, ...) to install them?" "Открыть мои приложения в Play Store (Jellyfin, VLC, Happ, ...) для установки?")" "$([ "$PROFILE" = tcl ] && echo Y || echo N)"; then OPEN_PLAY=1; else OPEN_PLAY=0; fi
   save_answer OPEN_PLAY "$OPEN_PLAY"
+  if ask_yn "$(L "Hide every app already on the TV from Home, except the Play Store? (apps installed later show up; hidden ones stay in All apps)" "Убрать с главного экрана все уже установленные приложения, кроме Play Store? (новые появятся сами, скрытые есть во «Всех приложениях»)")" Y; then HIDE_OLD=1; else HIDE_OLD=0; fi
+  save_answer HIDE_OLD "$HIDE_OLD"
   if ask_yn "$(L "Pause after each step to look at the TV?" "Делать паузу после каждого шага, чтобы посмотреть на ТВ?")" N; then PAUSE=1; else PAUSE=0; fi
   save_answer PAUSE "$PAUSE"
 }
@@ -412,7 +414,7 @@ step_debloat() {
 }
 
 # ---------------------------------------------------------------- launcher
-generic_theme() {  # my theme, minus the TCL-only bits, with a dock of the apps this TV has
+generic_theme() {  # my theme, minus the TCL-only bits (live TV app, TCL apps to hide)
   installed > "$RUN/installed.txt"
   "$PY" -I - work/tcl-c8l/theme/config.json "$RUN/theme/config.json" "$RUN/installed.txt" <<'PYEOF'
 import json, sys
@@ -420,19 +422,18 @@ src, dst, inst_path = sys.argv[1:4]
 c = json.load(open(src))
 inst = set(open(inst_path).read().split())
 c.pop("live_tv_package", None)
-dock = c.get("dock_apps", []) + ["com.netflix.ninja", "com.amazon.amazonvideo.livingroom", "com.disney.disneyplus",
-                                 "com.google.android.youtube.tvmusic", "com.android.vending"]
-seen = []
-for p in dock:
-    if p in inst and p not in seen:
-        seen.append(p)
-c["dock_apps"] = seen[:6]
 c["hidden_apps"] = [p for p in c.get("hidden_apps", []) if p in inst]
 json.dump(c, open(dst, "w"), indent=2)
-print("     dock: " + ", ".join(c["dock_apps"]))
 PYEOF
 }
 step_launcher() {
+  # "Already on the TV" means before this step: apps the Play Store installs just below are new, so they show.
+  # Taken once per TV and kept, so running --from launcher again later does not hide what was installed since.
+  if [ "${HIDE_OLD:-1}" != 1 ]; then HIDE_BEFORE=0
+  elif [ "${HIDE_BEFORE:-0}" = 0 ]; then
+    HIDE_BEFORE="$(Tq 'date +%s' | tr -dc 0-9)000"; [ "$HIDE_BEFORE" = 000 ] && HIDE_BEFORE=0
+  fi
+  save_answer HIDE_BEFORE "$HIDE_BEFORE"
   if [ "${OPEN_PLAY:-0}" = 1 ]; then
     say "Play Store"
     printf '%s\n' "$MY_APPS" | while IFS=: read -r p name; do
@@ -451,6 +452,7 @@ step_launcher() {
   say "$(L "Building and installing the panel (a few minutes the first time)" "Собираю и ставлю панель (в первый раз несколько минут)")"
   rm -rf "$RUN/theme"; cp -R work/tcl-c8l/theme "$RUN/theme"
   [ "$PROFILE" = generic ] && generic_theme
+  "$PY" -I -c 'import json,sys; p=sys.argv[1]; c=json.load(open(p)); c["hide_installed_before"]=int(sys.argv[2]); json.dump(c,open(p,"w"),indent=2)' "$RUN/theme/config.json" "$HIDE_BEFORE"
   # The Home key helper is always on: the power button (Turn off / Restart) works through it. Without the
   # Settings button it runs with key_filter false, so it filters no keys and volume hold-to-ramp stays.
   if [ "${SETTINGS_KEY:-0}" = 1 ]; then
@@ -475,7 +477,11 @@ step_launcher() {
   if [ -n "$sp" ] && Tq 'pm list packages -d' | grep -qx "package:$sp"; then STOCK_OFF=1; else STOCK_OFF=0; fi
   save_answer STOCK_OFF "$STOCK_OFF"
   T 'settings put secure screensaver_components com.gathin.tvhome/.ClockDream' >/dev/null
-  tools/theme.sh "$RUN/theme" >/dev/null 2>&1 || warn "$(L "theme push failed: --from launcher" "тема не загрузилась: --from launcher")"
+  local tout; if ! tout="$(tools/theme.sh "$RUN/theme" 2>&1)"; then
+    printf '%s\n' "$tout" | tail -n 4 | sed 's/^/     /' >&2
+    die "$(L "theme push failed" "тема не загрузилась")"
+  fi
+  ok "$(L "theme" "тема")"
   make_list "$RUN/07-dreamx.txt" "$CFG/batches/07-dreamx.txt"; run_batch "$RUN/07-dreamx.txt" 07-dreamx
   T 'input keyevent HOME' >/dev/null; sleep_s 2
   case "$(focused)" in

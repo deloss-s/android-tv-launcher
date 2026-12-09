@@ -1,10 +1,8 @@
 {
+  "material_you": true,
+  "seed_color": "#6750A4",
   "dock_apps": [
-    "com.google.android.youtube.tv",
-    "org.jellyfin.androidtv",
-    "org.videolan.vlc",
-    "com.android.vending",
-    "com.happproxy"
+    "com.android.vending"
   ],
   "columns": 5,
   "live_tv_package": "com.tcl.tv",
@@ -14,6 +12,11 @@
     "com.tcl.t_solo",
     "com.android.tv.settings"
   ],
+  "app_library": true,
+  "show_library_pill": true,
+  "dock_even_padding": true,
+  "glass_style": "rim",
+  "focus_overshoot": false,
   "wallpaper": true,
   "background_color": "#0E0D10",
   "wallpaper_true_color": true,

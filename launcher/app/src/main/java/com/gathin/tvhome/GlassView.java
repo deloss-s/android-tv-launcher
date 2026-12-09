@@ -29,6 +29,9 @@ public class GlassView extends View {
     /** glass_style rim or halo: no sheen and no fill, only the crisp rim (and, for halo, a lighter outer glow). */
     private boolean flat;
     private boolean halo;
+    /** material_you: a solid ring in the palette's primary colour, a few dp outside the tile, nothing else. */
+    private boolean ring;
+    private int ringColor;
 
     public GlassView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -46,6 +49,11 @@ public class GlassView extends View {
 
     /** Tints the rim and the outer glow; 0 restores the plain white glass. */
     void setAccent(int argb) {
+        if (ring) {
+            rim.setColor(argb == 0 ? ringColor : 0xFF000000 | argb);
+            invalidate();
+            return;
+        }
         if (argb == 0) {
             glowRgb = 0xFFFFFF;
             glowAlpha = 0x30;
@@ -69,6 +77,17 @@ public class GlassView extends View {
         invalidate();
     }
 
+    /** material_you's focus ring; 0 turns it off again. */
+    void setRing(int argb) {
+        ring = argb != 0;
+        ringColor = argb;
+        if (ring) {
+            rim.setStrokeWidth(3f * density);
+            rim.setColor(argb);
+        }
+        invalidate();
+    }
+
     void setRadius(float px) {
         radius = px;
         invalidate();
@@ -85,6 +104,13 @@ public class GlassView extends View {
     protected void onDraw(Canvas canvas) {
         float inset = 6f * density;   // room for the glow
         rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+        if (ring) {
+            // A 3dp ring centred 4dp outside the tile: a clear gap, then the colour, inside the glow inset.
+            float out = 4f * density;
+            rect.inset(-out, -out);
+            canvas.drawRoundRect(rect, radius + out, radius + out, rim);
+            return;
+        }
 
         // Outer glow: thin rings across the inset, each a little fainter, so it fades out smoothly. Three wide
         // strokes left visible bands once the glow took an app's colour at a stronger alpha. The hardware layer

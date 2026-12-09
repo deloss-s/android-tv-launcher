@@ -35,6 +35,17 @@ or newer; a TV maker's own home screen that the script does not know stays enabl
   screensaver, and (asked) removes the panel. It uses `run/<device>/`, which only this Mac has.
   My TCL's original November setup is undone with `TV_HOST=<ip>:<port> work/tcl-c8l/restore.sh`.
 
+## Look and Home
+
+The theme (`work/tcl-c8l/theme/config.json`, used on every TV) turns on:
+
+- `"material_you": true` with `"seed_color"`: a Material 3 dark palette from one colour - tonal pills, a solid
+  focus ring, rounder tiles, a tonal dock band; `make_wallpaper.py` draws the matching wallpaper.
+- `"columns": 5`, and only the Play Store in the dock.
+- `"hide_installed_before"` (set by setup.sh): every app already on the TV stays off Home; apps installed later,
+  or uninstalled and installed again, show up by themselves. Hidden ones are in All apps (`"app_library"`),
+  where "Add to Home" brings one back.
+
 ## Layout
 
 | Path | What |
