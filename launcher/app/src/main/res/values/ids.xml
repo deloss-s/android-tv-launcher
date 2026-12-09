@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App library grid tiles (AppLibraryDialog.gridTile): the card and the icon drawn on it when there is no banner. -->
+    <item name="preview" type="id" />
+    <item name="thumbnail" type="id" />
+</resources>
