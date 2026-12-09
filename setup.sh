@@ -2,7 +2,7 @@
 # setup.sh - put my panel (launcher, theme, clock screensaver, power menu) on an Android TV from this Mac.
 # English; setup-ru.sh is the same script in Russian.
 #
-#   ./setup.sh                 the whole thing (asks the TV's IP:port first)
+#   ./setup.sh                 the whole thing (finds the TV on the network, or asks its IP:port)
 #   ./setup.sh --from STEP     resume at a step;  --to STEP  stop after one
 #   ./setup.sh --undo          put the TV back the way it was
 #
@@ -93,11 +93,6 @@ EOF
 
 EOF
   fi
-}
-ask_host() {
-  [ -n "${TV_HOST:-}" ] && return
-  HOST_IN="$(ask_str "$(L "TV IP:port (? = how to find it, Enter = search the network):" "IP:порт телевизора (? — где взять, Enter — искать в сети):")")" || exit 1
-  if [ "$HOST_IN" = "?" ]; then tv_help; ask_host; fi
 }
 
 # ---------------------------------------------------------------- deps
@@ -215,22 +210,44 @@ try_host() {  # try_host IP[:PORT] -> 0 when connected
   esac
   return 1
 }
-step_connect() {
+pick_one() {  # several TVs on the network: let the user pick
+  local list="$1" n i=1
+  n="$(printf '%s\n' "$list" | grep -c .)"
+  if [ "$n" -le 1 ]; then printf '%s' "$list"; return; fi
+  printf '%s\n' "$list" | while read -r l; do echo "     $i) $l" >&2; i=$((i + 1)); done
+  i="$(ask_str "$(L "Several TVs found, which one? (number)" "Найдено несколько ТВ, какой? (номер)")")" || exit 1
+  printf '%s\n' "$list" | sed -n "${i}p"
+}
+search_tv() {  # search_tv -> 0 when connected through what the TV advertises on the network (mDNS)
+  local i cp pp
+  info "$(L "searching the network..." "ищу ТВ в сети...")"
+  for i in 1 2 3 4 5; do
+    cp="$(mdns_lines _adb-tls-connect)"; pp="$(mdns_lines _adb-tls-pairing)"
+    [ -n "$cp$pp" ] && break
+    sleep_s 2
+  done
+  if [ -n "$cp" ]; then
+    cp="$(pick_one "$cp")"; info "$(L found найден): $cp"
+    try_host "$cp"; return
+  fi
+  if [ -n "$pp" ]; then   # only the pairing window is visible: pair, then connect
+    pp="$(pick_one "$pp")"; info "$(L "pairing window found" "найдено окно сопряжения"): $pp"
+    try_host "$pp"; return
+  fi
+  return 1
+}
+step_connect() {  # never gives up: searches, then asks, until the TV answers (Ctrl-C to stop)
   say "$(L "Connecting to the TV" "Подключаюсь к ТВ")"
   adb start-server >/dev/null 2>&1
   if [ -n "${TV_HOST:-}" ] && works "$TV_HOST"; then connected "$TV_HOST"; return; fi
   [ -n "${TV_HOST:-}" ] && HOST_IN="$TV_HOST"
   unset TV_HOST
-  local cp
   while :; do
-    if [ -n "$HOST_IN" ]; then
-      try_host "$HOST_IN" && { HOST_IN=""; return; }
-    else
-      cp="$(mdns_lines _adb-tls-connect | head -n 1)"
-      if [ -n "$cp" ]; then info "$(L found найден): $cp"; try_host "$cp" && return; fi
-      info "$(L "not found on the network" "в сети не найден")"
+    if [ -n "$HOST_IN" ]; then try_host "$HOST_IN" && { HOST_IN=""; return; }
+    else search_tv && return
+      warn "$(L "not found automatically (Wireless debugging off, or the network hides devices)" "автоматически не найден (Отладка по Wi-Fi выключена или сеть скрывает устройства)")"
     fi
-    HOST_IN="$(ask_str "$(L "TV IP:port (? = how to find it, Enter = search again):" "IP:порт ТВ (? — где взять, Enter — искать снова):")")" || exit 1
+    HOST_IN="$(ask_str "$(L "TV IP:port (? = where to find it, Enter = search again):" "IP:порт ТВ (? — где взять, Enter — искать снова):")")" || exit 1
     [ "$HOST_IN" = "?" ] && { tv_help; HOST_IN=""; }
   done
 }
@@ -567,7 +584,6 @@ while [ $# -gt 0 ]; do
     *) echo "$(L usage использование): $SELF [--from STEP] [--to STEP] | --undo   (steps: $STEPS)" >&2; exit 2 ;;
   esac
 done
-ask_host
 if [ "$MODE" = undo ]; then
   for s in deps connect checks; do CUR_STEP="$s"; "step_$s"; done
   [ -f "$RUN/answers.env" ] && . "$RUN/answers.env"

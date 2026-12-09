@@ -13,9 +13,9 @@ Based on [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), trimmed d
 ./setup-ru.sh     # Russian, same script
 ```
 
-One script on the Mac, no AI needed. It first asks for the TV's IP:port (`?` shows where to find it on
-the TV, Enter searches the network), then installs what the Mac is missing (adb, JDK 17, Android SDK,
-Python venv), connects (pairing code if needed), backs up the TV, switches off the bloat, builds and
+One script on the Mac, no AI needed. It installs what the Mac is missing (adb, JDK 17, Android SDK,
+Python venv), finds the TV on the network by itself (or asks its IP:port and keeps asking until it
+answers; `?` shows where to find it), pairs with the code if needed, backs up the TV, switches off the bloat, builds and
 installs the panel as Home, pushes the theme, sets the clock screensaver, checks a reboot and walks you
 through closing ADB.
 
