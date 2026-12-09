@@ -143,6 +143,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static final float BOTTOM_ROOM_DP = 30;
     /** Material look: the App library button's row, kept on screen under the dock and rows_below_dock rows. */
     static final float LIBRARY_ROOM_DP = 56;
+    /** Material look without names under tiles: the gap between rows equals the gap between columns (MainActivity
+     *  sets it with the dock title on, which names every focused tile instead). */
+    static boolean evenGaps;
+
+    /** The empty space between two tiles side by side, which evenGaps also puts between rows. */
+    static int columnGapPx(int innerWidthPx, int columns, int tileWidthPx) {
+        return Math.max(0, innerWidthPx / Math.max(1, columns) - tileWidthPx);
+    }
     /** Room kept above the dock for the dock title (48sp hero name plus its 40dp gap) when dock_title is on. */
     static final float TITLE_ROOM_DP = 104;
     /** dock_row false: room above the first row for its zoom and glass (MainActivity places the grid with it). */
@@ -411,8 +419,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 float d = parent.getResources().getDisplayMetrics().density;
                 // A slimmer row that MainActivity keeps room for under the last visible row (LIBRARY_ROOM_DP).
                 row.getLayoutParams().height = Math.round(LIBRARY_ROOM_DP * d);
-                // Up into the room the row above keeps for tile names (hidden here), clear of the screen's edge.
-                row.setTranslationY(-18 * d);
+                // Up into the room the row above keeps for tile names, clear of the screen's edge. With evenGaps
+                // that room is gone, and the row already sits a half gap under the tiles.
+                if (!evenGaps) row.setTranslationY(-18 * d);
                 button.setBackground(Material.current.pill(d));
                 ((android.widget.TextView) button).setTextColor(Material.current.pillText());
                 ((android.widget.TextView) button).setCompoundDrawableTintList(Material.current.pillText());
@@ -448,6 +457,12 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad);
         }
         name.setLayoutParams(nameLp);
+        if (evenGaps && !singleRow) {
+            // No name under the tile: half a column gap above and below, so rows sit a column gap apart.
+            name.setVisibility(View.GONE);
+            int gap = columnGapPx(inner, dockSize, w);
+            v.setPadding(v.getPaddingLeft(), gap / 2, v.getPaddingRight(), gap - gap / 2);
+        }
         // A sideways row would stretch a match_parent item across the whole screen: give it a grid column's width.
         if (singleRow) v.getLayoutParams().width = inner / dockSize;
         if (uniformTiles) {
@@ -494,7 +509,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         // The dock has no labels, unless always_show_names asks for them (DockDecoration then makes room in the band).
         // In a single row every tile is the dock's kind: the big title above names it.
         boolean dockKind = DockSlots.inDockRow(dockRow, singleRow, position, dockSize);
-        h.name.setVisibility(dockKind && restNameAlpha == 0f ? View.INVISIBLE : View.VISIBLE);
+        h.name.setVisibility(evenGaps && !singleRow ? View.GONE
+                : dockKind && restNameAlpha == 0f ? View.INVISIBLE : View.VISIBLE);
         h.inDock = dockKind;
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
         h.name.setAlpha(focused ? 1f : restNameAlpha);

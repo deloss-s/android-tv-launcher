@@ -492,6 +492,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         material = cfg.materialYou ? new Material(cfg.seedColor) : null;
         Material.current = material;
         AppAdapter.cornerDp = material != null ? 24f : 16f;
+        AppAdapter.evenGaps = material != null && cfg.dockRow && cfg.dockTitle && !cfg.alwaysShowNames;
         animations = cfg.animations;
         advancedEffects = cfg.animations && cfg.advancedEffects;
         reducedMotion = cfg.reducedMotion;
@@ -736,6 +737,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int tileW = AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density);
             int itemH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), density);
             int dockRow = itemH + (int) (AppAdapter.DOCK_EXTRA_DP * density);   // item height plus DockDecoration offsets
+            if (AppAdapter.evenGaps && !singleRow) {
+                itemH = AppAdapter.tileHeightPx(tileW) + AppAdapter.columnGapPx(inner, COLUMNS, tileW);
+                dockRow = itemH;
+            }
             int gridRows = itemH * rowsBelowDock;
             // Keep the hero below the header when the library is enabled on a short screen,
             // even when the theme requests an extra visible row below the dock.
@@ -1896,7 +1901,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (dockRow && (singleRow || position < COLUMNS)) {
             // Dock: park it at the bottom of the screen and show the top shelf for this app. In a single row
             // every tile is in the dock's row, which never scrolls vertically.
-            int decoratedTop = item.getTop() - (int) (6 * density);
+            int decoratedTop = item.getTop() - (AppAdapter.evenGaps ? 0 : (int) (6 * density));
             int dy = decoratedTop - grid.getPaddingTop();
             // A 1px mismatch used to start a scroll on every dock move. Only scroll when the row is
             // actually off; reduced motion does it in one jump so it does not fight the highlight.
@@ -1909,7 +1914,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } else {
             // Below the dock (or in a plain grid) the glow follows the tile without the big name; letting it
             // fade out left the grid on plain black.
-            showGlowOnly(position);
+            // evenGaps: there are no names under the tiles, so the big title above the dock names this one too.
+            View dockItem = AppAdapter.evenGaps ? grid.getLayoutManager().findViewByPosition(0) : null;
+            View dockCard = dockItem == null ? null : dockItem.findViewById(R.id.card);
+            if (dockCard != null) {
+                Rect top = new Rect(0, 0, dockCard.getWidth(), dockCard.getHeight());
+                root.offsetDescendantRectToMyCoords(dockCard, top);
+                showHero(position, top.top);
+            } else showGlowOnly(position);
             // Scroll just enough so the whole glass (not only the tile) is visible.
             revealRect.set(0, -(int) pad * 2, item.getWidth(), item.getHeight() + (int) pad);
             grid.requestChildRectangleOnScreen(item, revealRect, reducedMotion);
