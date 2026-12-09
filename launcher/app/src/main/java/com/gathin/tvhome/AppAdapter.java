@@ -141,6 +141,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static final float DOCK_EXTRA_DP = 6 + 12;
     /** Room kept under the last row rows_below_dock asks for (MainActivity places the dock with the same). */
     static final float BOTTOM_ROOM_DP = 30;
+    /** Material look: the App library button's row, kept on screen under the dock and rows_below_dock rows. */
+    static final float LIBRARY_ROOM_DP = 56;
     /** Room kept above the dock for the dock title (48sp hero name plus its 40dp gap) when dock_title is on. */
     static final float TITLE_ROOM_DP = 104;
     /** dock_row false: room above the first row for its zoom and glass (MainActivity places the grid with it). */
@@ -407,6 +409,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             View button = row.findViewById(R.id.btnLibrary);
             if (Material.current != null) {
                 float d = parent.getResources().getDisplayMetrics().density;
+                // A slimmer row that MainActivity keeps room for under the last visible row (LIBRARY_ROOM_DP).
+                row.getLayoutParams().height = Math.round(LIBRARY_ROOM_DP * d);
+                // Up into the room the row above keeps for tile names (hidden here), clear of the screen's edge.
+                row.setTranslationY(-18 * d);
                 button.setBackground(Material.current.pill(d));
                 ((android.widget.TextView) button).setTextColor(Material.current.pillText());
                 ((android.widget.TextView) button).setCompoundDrawableTintList(Material.current.pillText());
@@ -578,6 +584,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     int appCount() { return items.size(); }
+
+    boolean showsLibrary() { return showLibrary; }
 
     boolean isLibraryAt(int position) { return showLibrary && position == items.size(); }
 
