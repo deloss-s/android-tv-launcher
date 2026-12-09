@@ -1,0 +1,3 @@
+com.tcl.exhibit                        # retail demo
+com.tcl.esticker                       # retail e-sticker overlay
+com.tcl.hotelmenu                      # hotel mode menu

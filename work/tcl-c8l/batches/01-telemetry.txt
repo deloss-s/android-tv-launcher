@@ -1,0 +1,3 @@
+com.tcl.ttvs                           # Samba TV ACR viewing tracking, TCL BI analytics
+com.tcl.logkit                         # log capture and upload
+com.tcl.usercenter                     # TCL account sign-in nags

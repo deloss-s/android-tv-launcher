@@ -1,0 +1,68 @@
+# TCL C8L Google TV (device G17, model "Smart TV Pro", MediaTek tcl9655), bought on the Russian market.
+# Android 14 (Google TV), firmware UTT2.250416.001 AU08, product G17_4K_GB - the same global build as
+# examples/tcl-65c8l-google-tv, which this list started from. Every line was checked against this unit.
+# Everything is DISABLED (pm disable-user --user 0), nothing uninstalled: every package below is a system
+# app, so it cannot be removed without root and keeps its space on /system.
+#
+# Apply:   TV_HOST=<tv ip> tools/disable.sh work/tcl-c8l/debloat.txt
+# Undo:    work/tcl-c8l/restore.sh   (wraps tools/restore.sh with launcherx as the stock Home)
+#
+# Differences from the AU example: com.tcl.dashboard and com.tcl.magiconnectfree are not on this unit.
+# Extra here vs the example, checked with dumpsys and LEFT ENABLED: com.tcl.autopair (BT remote pairing),
+# com.mediatek.speakerservice, com.mediatek.network, com.mediatek.backgrounddetection,
+# com.tcl.providers.config, com.tcl.systemui.plugin, com.tvos (framework res), com.tpa.kb (system uid,
+# no components, purpose unclear).
+# Left alone as load-bearing: com.tcl.tv / com.tcl.tvinput (Live TV, tuner, HDMI), com.tcl.suspension
+# (Input source / Quick panel), com.tcl.initsetup, com.tcl.globalkeyoverlay (remote keys),
+# com.tcl.systemserver, com.tcl.webview, com.tcl.hearaid, com.tcl.t_solo, com.tcl.useragreement,
+# com.tcl.factory.view (factory - never touch). Firmware updates are left enabled.
+# Kept by this owner: Google Assistant, Chromecast, AirPlay, Miracast, the game bar, YouTube.
+# Owner-installed (Play Store) apps untouched: Happ, Jellyfin, VLC.
+# Network: the TV was on built-in Ethernet; Wireless debugging needs Wi-Fi, so the session ran on Wi-Fi.
+# The saved network "openwrt-5G" belonged to setupwraith and is deleted with it (owner agreed); the active
+# Wi-Fi network belongs to com.android.tv.settings. Private DNS NOT set: the home network runs dnsmasq.
+
+# TCL telemetry and analytics
+com.tcl.ttvs                           # Samba TV ACR viewing tracking, TCL BI analytics
+com.tcl.logkit                         # log capture and upload
+com.tcl.usercenter                     # TCL account sign-in nags
+
+# TCL content, ads and promos
+com.tcl.channelplus                    # TCL Channel (FAST channels)
+com.tcl.tv.tclhome_passive             # pushes TCL content to the home screen at boot
+com.tcl.partnercustomizer              # TCL tweaks to Google TV home rows
+com.tcl.interactive                    # TCL TIAS background service
+com.tcl.messagebox                     # TCL push messages and promos
+com.tcl.waterfall.overseas             # TCL movie/show recommendation browser
+com.mirakulo.astrotv.service           # preloaded "AstroTV" content service
+
+# Retail demo / hotel mode
+com.tcl.exhibit                        # retail demo
+com.tcl.esticker                       # retail e-sticker overlay
+com.tcl.hotelmenu                      # hotel mode menu
+
+# Preloaded helpers and background services
+com.tcl.ocean.instructions             # e-manual ("User Guide" tile)
+com.tcl.repairguide                    # repair guide
+com.tcl.guard                          # TCL "cleaner" / app manager
+com.tcl.smartlink.core                 # TCL CustomInstallService (silent partner-app installer)
+android.autoinstalls.config.google.gtvpai   # silently installs partner apps
+com.google.android.partnersetup        # partner attribution
+com.google.android.feedback            # Google feedback uploader
+com.android.tv.feedbackconsent         # feedback consent prompt
+# com.tcl.UpdatePeripheral             # KEPT: updates the TCL Q75H soundbar on HDMI 1 eARC
+
+# Preloaded apps the owner does not use (system apps: disable only)
+com.amazon.amazonvideo.livingroom      # Prime Video
+com.netflix.ninja                      # Netflix
+com.google.android.youtube.tvmusic     # YouTube Music
+com.google.android.play.games          # Google Play Games
+com.tcl.ui_mediaCenter                 # TCL USB media player (VLC replaces it)
+
+# Launcher handover. Disable these only AFTER launcher/ is installed and set as Home.
+# dreamx: set screensaver_components to com.gathin.tvhome/.ClockDream first.
+# launcherx: with it gone, setupwraith's RecoveryActivity claims HOME; launcher/build-and-install.sh
+#   disables launcherx with its start-first ordering and skips it until the new launcher owns Home.
+com.google.android.tungsten.setupwraith
+com.google.android.apps.tv.dreamx
+com.google.android.apps.tv.launcherx

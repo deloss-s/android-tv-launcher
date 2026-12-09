@@ -1,0 +1,5 @@
+com.amazon.amazonvideo.livingroom      # Prime Video
+com.netflix.ninja                      # Netflix
+com.google.android.youtube.tvmusic     # YouTube Music
+com.google.android.play.games          # Google Play Games
+com.tcl.ui_mediaCenter                 # TCL USB media player (VLC replaces it)
