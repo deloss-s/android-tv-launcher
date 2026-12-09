@@ -55,6 +55,28 @@ final class Material {
                 new int[]{onPrimary, onPrimaryContainer, onSurface});
     }
 
+    /** The palette in use (MainActivity sets it), for views built outside MainActivity; null: classic look. */
+    static Material current;
+
+    /** A popup menu: the panel in a rounded surface container, each focusable row filled with primary on focus. */
+    void stylePopup(android.view.View panel, float density) {
+        panel.setBackground(round(0xF2000000 | (surfaceContainer & 0xFFFFFF), 28f * density));
+        styleRows(panel, density);
+    }
+
+    private void styleRows(android.view.View v, float density) {
+        if (v.isFocusable() && v instanceof android.view.ViewGroup || v.isFocusable() && v.getBackground() != null) {
+            StateListDrawable d = new StateListDrawable();
+            d.addState(new int[]{android.R.attr.state_focused}, round(primary, 16f * density));
+            d.addState(new int[0], round(0, 16f * density));
+            v.setBackground(d);
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) styleRows(g.getChildAt(i), density);
+        }
+    }
+
     /** The dock band: a translucent surface container, no edge line. */
     int dockBand() {
         return 0xCC000000 | (surfaceContainer & 0xFFFFFF);

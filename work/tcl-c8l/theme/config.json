@@ -22,5 +22,7 @@
   "wallpaper_true_color": true,
   "rows_below_dock": 1,
   "power_button": true,
-  "key_filter": false
+  "key_filter": false,
+  "ambient_glow": false,
+  "dock_band": false
 }

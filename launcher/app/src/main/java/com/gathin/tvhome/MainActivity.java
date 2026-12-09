@@ -490,6 +490,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         settingsKeyPanel = cfg.settingsKeyPanel;
         COLUMNS = cfg.columns;
         material = cfg.materialYou ? new Material(cfg.seedColor) : null;
+        Material.current = material;
         AppAdapter.cornerDp = material != null ? 24f : 16f;
         animations = cfg.animations;
         advancedEffects = cfg.animations && cfg.advancedEffects;
@@ -3643,6 +3644,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Drop in: fade and unfold from the top edge, hanging under the anchor pill. */
     private void dropIn(PopupWindow popup, View panel, View anchor, int gravity) {
+        if (material != null) material.stylePopup(panel, density);
         panel.setAlpha(0f);
         panel.setPivotY(0f);
         panel.setScaleY(0.92f);
@@ -3882,6 +3884,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (at[1] + card.getHeight() + gap + height <= root.getHeight()) {
             dropIn(popup, panel, card, Gravity.START);
         } else {
+            if (material != null) material.stylePopup(panel, density);
             panel.setAlpha(0f);
             panel.setPivotY(height);
             panel.setScaleY(0.92f);
