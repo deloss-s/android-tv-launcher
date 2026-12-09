@@ -273,6 +273,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private int greetingColor;
     /** material_you's palette, or null for the classic look. */
     private Material material;
+    /** Theme home_pinned_only: Home is one plain list of pinned apps, with no dock. */
+    private boolean homePinnedOnly;
     /** The day the petal shower last played, so it greets the first Home of each day only. */
     private static LocalDate lastPetalShower;
     /** boot_to_live_tv: open the Live TV app on the first Home of each boot. */
@@ -491,6 +493,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         COLUMNS = cfg.columns;
         material = cfg.materialYou ? new Material(cfg.seedColor) : null;
         Material.current = material;
+        homePinnedOnly = cfg.homePinnedOnly;
         AppAdapter.cornerDp = material != null ? 24f : 16f;
         AppAdapter.evenGaps = material != null && cfg.dockRow && cfg.dockTitle && !cfg.alwaysShowNames;
         animations = cfg.animations;
@@ -3872,7 +3875,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (200 * density));
-        if (dockRow && position < adapter.movableCount()) {
+        // home_pinned_only: Home is one plain list of pinned apps, so there is no dock to add to or replace in.
+        if (dockRow && !homePinnedOnly && position < adapter.movableCount()) {
             boolean inDock = position < COLUMNS;
             addSettingsMenuRow(rows, popup, inDock ? R.string.tile_replace_in_dock : R.string.tile_add_to_dock,
                     () -> startDockEditFor(key, inDock));
