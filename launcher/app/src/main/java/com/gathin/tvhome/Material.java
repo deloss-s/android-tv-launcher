@@ -60,16 +60,39 @@ final class Material {
 
     /** A popup menu: the panel in a rounded surface container, each focusable row filled with primary on focus. */
     void stylePopup(android.view.View panel, float density) {
-        panel.setBackground(round(0xF2000000 | (surfaceContainer & 0xFFFFFF), 28f * density));
+        stylePanel(panel, density);
         styleRows(panel, density);
     }
 
-    private void styleRows(android.view.View v, float density) {
+    /** A dialog or popup panel: a rounded, nearly opaque surface container. */
+    void stylePanel(android.view.View panel, float density) {
+        panel.setBackground(round(0xF2000000 | (surfaceContainer & 0xFFFFFF), 28f * density));
+    }
+
+    /** A secondary line on a row that turns primary when focused: readable on both. */
+    ColorStateList dimText() {
+        return new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                new int[]{onPrimary, onSurfaceVariant});
+    }
+
+    void styleRows(android.view.View v, float density) {
         if (v.isFocusable() && v instanceof android.view.ViewGroup || v.isFocusable() && v.getBackground() != null) {
             StateListDrawable d = new StateListDrawable();
             d.addState(new int[]{android.R.attr.state_focused}, round(primary, 16f * density));
             d.addState(new int[0], round(0, 16f * density));
             v.setBackground(d);
+        }
+        if (v instanceof android.widget.TextView && v.isDuplicateParentStateEnabled()) {
+            android.widget.TextView t = (android.widget.TextView) v;
+            t.setTextColor(v.getId() == R.id.status ? dimText() : pillText());
+            // Medium for the small status line, so it reads on the primary fill. Rows are styled as they are
+            // made (MainActivity.inputRow), before the menu measures its widest row.
+            if (v.getId() == R.id.status && android.os.Build.VERSION.SDK_INT >= 28) {
+                t.setTypeface(android.graphics.Typeface.create(t.getTypeface(), 500, false));
+            }
+        } else if (v instanceof android.widget.ImageView && v.isDuplicateParentStateEnabled()
+                && ((android.widget.ImageView) v).getImageTintList() != null) {
+            ((android.widget.ImageView) v).setImageTintList(pillText());
         }
         if (v instanceof android.view.ViewGroup) {
             android.view.ViewGroup g = (android.view.ViewGroup) v;
