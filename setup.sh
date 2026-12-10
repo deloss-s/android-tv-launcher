@@ -168,16 +168,37 @@ pair_with() {  # pair_with ip:pairing-port -> asks the code, pairs, shows adb's 
   out="$(tmo 40 adb pair "$1" "$code" 2>&1)"
   case "$out" in *Successfully*) ok "$(L paired сопряжено)"; return 0 ;; esac
   warn "$(L "pairing failed" "сопряжение не удалось"): $(printf '%s' "$out" | tail -n 1)"
-  info "$(L "Close and reopen the pairing window on the TV (new code) and try again." "Закрой и снова открой окно сопряжения на ТВ (будет новый код) и попробуй ещё раз.")"
   return 1
 }
-pair_manual() {  # pair_manual <ip>: this Mac was never paired with the TV
+pair_manual() {  # pair_manual <ip>: this Mac was never paired with the TV; retries, never trusts a stale port
   info "$(L "This Mac is not paired with the TV. On the TV: Wireless debugging > \"Pair device with pairing code\" (keep it open)." \
             "Mac не сопряжён с ТВ. На ТВ: Отладка по Wi-Fi > «Подключить устройство с кодом» (не закрывай окно).")"
-  local pp; pp="$(wait_mdns _adb-tls-pairing "$1")"
-  if [ -n "$pp" ]; then info "$(L "pairing window found" "окно сопряжения найдено"): $pp"
-  else pp="$(ask_str "$(L "IP:port shown in that window (it differs from the main screen's):" "IP:порт из этого окна (он не такой, как на главном экране):")")" || exit 1; fi
-  pair_with "$pp"
+  local try pp list typed
+  for try in 1 2 3 4 5; do
+    if [ -n "$typed" ]; then pp="$typed"
+    else
+      # adb remembers pairing windows that are already closed: with several, the TV's own window decides.
+      list=""; for _ in 1 2 3 4 5 6; do list="$(mdns_lines _adb-tls-pairing | grep "^$1:")"; [ -n "$list" ] && break; sleep_s 2; done
+      case "$(printf '%s\n' "$list" | grep -c .)" in
+        0) pp="" ;;
+        1) pp="$list" ;;
+        *) pp=""; info "$(L "several pairing windows remembered (old ones too):" "запомнено несколько окон сопряжения (есть и старые):") $(printf '%s ' $list)" ;;
+      esac
+      if [ -n "$pp" ]; then
+        typed="$(ask_str "$(L "pairing window: $pp - the same IP:port as under the code on the TV? (Enter = yes, or type the TV's)" \
+                                  "окно сопряжения: $pp — такой же IP:порт, как под кодом на ТВ? (Enter = да, или введи тот, что на ТВ)")" "")" || exit 1
+        [ -n "$typed" ] && pp="$typed"
+      fi
+      [ -n "$pp" ] || { pp="$(ask_str "$(L "IP:port shown under the code in that window:" "IP:порт под кодом в этом окне:")")" || exit 1; }
+    fi
+    case "$pp" in *:*) ;; *) pp="$1:$pp" ;; esac   # only the port typed
+    typed=""
+    pair_with "$pp" && return 0
+    info "$(L "On the TV close the pairing window and open it again (new code and port)." \
+              "На ТВ закрой окно сопряжения и открой снова (будут новые код и порт).")"
+    typed="$(ask_str "$(L "IP:port under the new code (Enter = find it on the network):" "IP:порт под новым кодом (Enter = найти в сети):")" "")" || exit 1
+  done
+  return 1
 }
 try_host() {  # try_host IP[:PORT] -> 0 when connected
   local h="$1" ip i c
@@ -186,7 +207,7 @@ try_host() {  # try_host IP[:PORT] -> 0 when connected
   # The pairing window's port typed instead of the main screen's: pair there, then connect to the real port.
   if [ "$h" = "$(mdns_on _adb-tls-pairing "$ip")" ]; then
     info "$(L "$h is the pairing window's port - pairing first" "$h — это порт окна сопряжения, сначала сопрягаю")"
-    pair_with "$h" || return 1
+    pair_with "$h" || pair_manual "$ip" || return 1
     c="$(wait_mdns _adb-tls-connect "$ip")"
     [ -n "$c" ] || { warn "$(L "now type IP:port from the main Wireless debugging screen" "теперь введи IP:порт с главного экрана Отладки по Wi-Fi")"; return 1; }
     h="$c"
