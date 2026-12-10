@@ -14,8 +14,9 @@ Based on [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), trimmed d
 ```
 
 One script on the Mac, no AI needed. It installs what the Mac is missing (adb, JDK 17, Android SDK,
-Python venv), finds the TV on the network by itself (or asks its IP:port and keeps asking until it
-answers; `?` shows where to find it), pairs with the code if needed, backs up the TV, switches off the bloat, builds and
+Python venv). Turn on Wireless debugging on the TV, run the script on a Mac on the same Wi-Fi: it finds the
+TV, asks if it found the right one, asks the pairing code (and says what to switch on when macOS or the Wi-Fi
+keeps the Mac from reaching the TV), backs up the TV, switches off the bloat, builds and
 installs the panel as Home, pushes the theme, sets the clock screensaver, checks a reboot and walks you
 through closing ADB.
 

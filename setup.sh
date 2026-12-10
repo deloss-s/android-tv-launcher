@@ -19,7 +19,7 @@ STEPS="deps connect checks backup questions wifi debloat launcher verify close"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 PY=tools/venv/bin/python
 export TV_ADB_BINARY="${TV_ADB_BINARY:-adb}"
-PROFILE=""; CFG=""; RUN=""; DEV=""; SHOTS=""; HOST_IN=""
+PROFILE=""; CFG=""; RUN=""; DEV=""; SHOTS=""
 SETUP_PKG=com.google.android.tungsten.setupwraith
 KNOWN_STOCK="com.google.android.tvlauncher com.google.android.apps.tv.launcherx com.google.android.leanbacklauncher com.mitv.tvhome"
 RU=0; [ "${SETUP_LANG:-en}" = ru ] && RU=1
@@ -157,133 +157,120 @@ step_deps() {
 }
 
 # ---------------------------------------------------------------- connect
-mdns_lines() { tmo 10 adb mdns services 2>/dev/null | awk -F'\t' -v t="$1" '$2 ~ t {print $3}' | sort -u; }
+# Flow: Wireless debugging on -> find the TV on the network -> "is it this one?" -> check the Mac can reach it ->
+# pairing code -> connect. Older TVs without Wireless debugging: type the IP, port 5555.
+svc() { tmo 10 adb mdns services 2>/dev/null | awk -F'\t' -v t="$1" '$2 ~ t {print $3}' | sort -u; }   # svc <type> -> ip:port lines
+svc_on() { svc "$1" | grep "^$2:" | tail -n 1; }   # svc_on <type> <ip> -> ip:port
 works() { [ "$(tmo 15 adb -s "$1" shell echo ok 2>/dev/null | tr -d '\r')" = ok ]; }
 connected() { export TV_HOST="$1"; TV_IP="${1%:*}"; ok "$(L connected подключено): $TV_HOST"; }
-mdns_on() { mdns_lines "$1" | grep "^$2:" | head -n 1; }   # mdns_on <service> <ip> -> ip:port
-wait_mdns() { local i r; for i in 1 2 3 4 5 6; do r="$(mdns_on "$1" "$2")"; [ -n "$r" ] && { echo "$r"; return; }; sleep_s 2; done; }
-as_hostport() {  # as_hostport <ip> <answer> -> ip:port for "port" or "ip:port", empty for Enter, yes, да or anything else
-  local a; a="$(printf '%s' "$2" | tr -d ' \t\r')"
-  case "$a" in
-    *[!0-9.:]*|'') ;;
-    *:*) case "${a##*:}" in ''|*[!0-9]*) ;; *) printf '%s' "$a" ;; esac ;;
-    *.*) ;;
-    *) printf '%s:%s' "$1" "$a" ;;
-  esac
-}
-pair_with() {  # pair_with ip:pairing-port -> asks the code, pairs, shows adb's own error on failure
-  local code out
-  code="$(ask_str "$(L "6-digit code from the pairing window:" "6-значный код из окна сопряжения:")")" || exit 1
-  code="$(printf '%s' "$code" | tr -cd '0-9')"
-  out="$(tmo 40 adb pair "$1" "$code" 2>&1)"
-  case "$out" in *Successfully*) ok "$(L paired сопряжено)"; return 0 ;; esac
-  warn "$(L "pairing failed" "сопряжение не удалось"): $(printf '%s' "$out" | tail -n 1)"
-  return 1
-}
-pair_manual() {  # pair_manual <ip>: this Mac was never paired with the TV; retries, never trusts a stale port
-  info "$(L "This Mac is not paired with the TV. On the TV: Wireless debugging > \"Pair device with pairing code\" (keep it open)." \
-            "Mac не сопряжён с ТВ. На ТВ: Отладка по Wi-Fi > «Подключить устройство с кодом» (не закрывай окно).")"
-  local try pp list typed
-  for try in 1 2 3 4 5; do
-    if [ -n "$typed" ]; then pp="$typed"
-    else
-      # adb remembers pairing windows that are already closed: with several, the TV's own window decides.
-      list=""; for _ in 1 2 3 4 5 6; do list="$(mdns_lines _adb-tls-pairing | grep "^$1:")"; [ -n "$list" ] && break; sleep_s 2; done
-      case "$(printf '%s\n' "$list" | grep -c .)" in
-        0) pp="" ;;
-        1) pp="$list" ;;
-        *) pp=""; info "$(L "several pairing windows remembered (old ones too):" "запомнено несколько окон сопряжения (есть и старые):") $(printf '%s ' $list)" ;;
-      esac
-      if [ -n "$pp" ]; then
-        typed="$(ask_str "$(L "pairing window: $pp - the same IP:port as under the code on the TV? (Enter = yes, or type the TV's)" \
-                                  "окно сопряжения: $pp — такой же IP:порт, как под кодом на ТВ? (Enter = да, или введи тот, что на ТВ)")" "")" || exit 1
-        typed="$(as_hostport "$1" "$typed")"   # Enter, yes, да: keep the found port
-        [ -n "$typed" ] && pp="$typed"
-      fi
-      while [ -z "$pp" ]; do
-        pp="$(ask_str "$(L "IP:port shown under the code in that window:" "IP:порт под кодом в этом окне:")")" || exit 1
-        pp="$(as_hostport "$1" "$pp")"
-      done
-    fi
-    typed=""
-    pair_with "$pp" && return 0
-    info "$(L "On the TV close the pairing window and open it again (new code and port)." \
-              "На ТВ закрой окно сопряжения и открой снова (будут новые код и порт).")"
-    typed="$(ask_str "$(L "IP:port under the new code (Enter = find it on the network):" "IP:порт под новым кодом (Enter = найти в сети):")" "")" || exit 1
-    typed="$(as_hostport "$1" "$typed")"
-  done
-  return 1
-}
-try_host() {  # try_host IP[:PORT] -> 0 when connected
-  local h="$1" ip i c
-  case "$h" in *:*) ;; *) h="$h:5555" ;; esac
-  ip="${h%:*}"
-  # The pairing window's port typed instead of the main screen's: pair there, then connect to the real port.
-  if [ "$h" = "$(mdns_on _adb-tls-pairing "$ip")" ]; then
-    info "$(L "$h is the pairing window's port - pairing first" "$h — это порт окна сопряжения, сначала сопрягаю")"
-    pair_with "$h" || pair_manual "$ip" || return 1
-    c="$(wait_mdns _adb-tls-connect "$ip")"
-    [ -n "$c" ] || { warn "$(L "now type IP:port from the main Wireless debugging screen" "теперь введи IP:порт с главного экрана Отладки по Wi-Fi")"; return 1; }
-    h="$c"
-  fi
-  tmo 15 adb connect "$h" >/dev/null 2>&1
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    if works "$h"; then connected "$h"; return 0; fi
-    case "$(adb devices 2>/dev/null | grep -F "$h")" in
-      *unauthorized*) [ "$i" = 1 ] && info "$(L "On the TV: \"Allow debugging?\" -> Always allow, OK" "На ТВ: «Разрешить отладку?» -> Всегда разрешать, OK")"; sleep_s 3 ;;
-      *) break ;;
-    esac
-  done
-  case "$h" in
-    *:5555) warn "$(L "no answer on $h" "нет ответа на $h")" ;;
-    *) adb disconnect "$h" >/dev/null 2>&1
-       if pair_manual "$ip"; then
-         c="$(wait_mdns _adb-tls-connect "$ip")"; [ -n "$c" ] && h="$c"
-         tmo 15 adb connect "$h" >/dev/null 2>&1; works "$h" && { connected "$h"; return 0; }
-       fi
-       warn "$(L "could not connect to $h" "не удалось подключиться к $h")" ;;
-  esac
-  return 1
-}
-pick_one() {  # several TVs on the network: let the user pick
-  local list="$1" n i=1
-  n="$(printf '%s\n' "$list" | grep -c .)"
-  if [ "$n" -le 1 ]; then printf '%s' "$list"; return; fi
-  printf '%s\n' "$list" | while read -r l; do echo "     $i) $l" >&2; i=$((i + 1)); done
-  i="$(ask_str "$(L "Several TVs found, which one? (number)" "Найдено несколько ТВ, какой? (номер)")")" || exit 1
-  printf '%s\n' "$list" | sed -n "${i}p"
-}
-search_tv() {  # search_tv -> 0 when connected through what the TV advertises on the network (mDNS)
-  local i cp pp
-  info "$(L "searching the network..." "ищу ТВ в сети...")"
-  for i in 1 2 3 4 5; do
-    cp="$(mdns_lines _adb-tls-connect)"; pp="$(mdns_lines _adb-tls-pairing)"
-    [ -n "$cp$pp" ] && break
+reachable() { nc -z -G 4 "${1%:*}" "${1##*:}" >/dev/null 2>&1; }   # reachable ip:port -> 0 when a TCP connect works
+digits() { printf '%s' "$1" | tr -cd '0-9'; }
+
+find_tv() {  # find_tv -> prints the TV's IP (several: asks which); empty when none answers
+  local ips i n
+  for i in 1 2 3 4 5 6 7 8; do
+    ips="$( (svc _adb-tls-connect; svc _adb-tls-pairing) | sed 's/:[0-9]*$//' | sort -u)"
+    [ -n "$ips" ] && break
     sleep_s 2
   done
-  if [ -n "$cp" ]; then
-    cp="$(pick_one "$cp")"; info "$(L found найден): $cp"
-    try_host "$cp"; return
-  fi
-  if [ -n "$pp" ]; then   # only the pairing window is visible: pair, then connect
-    pp="$(pick_one "$pp")"; info "$(L "pairing window found" "найдено окно сопряжения"): $pp"
-    try_host "$pp"; return
-  fi
+  [ -n "$ips" ] || return 0
+  n="$(printf '%s\n' "$ips" | grep -c .)"
+  if [ "$n" -gt 1 ]; then
+    printf '%s\n' "$ips" | awk '{print "     " NR ") " $0}' >&2
+    i="$(digits "$(ask_str "$(L "Several TVs found, which one? (number)" "Найдено несколько ТВ, какой? (номер)")")")" || exit 1
+    printf '%s\n' "$ips" | sed -n "${i:-1}p"
+  else printf '%s' "$ips"; fi
+}
+
+blocked_help() {  # the Mac sees the TV on the network but cannot open a connection to it
+  warn "$(L "this Mac cannot reach $1" "Mac не может достучаться до $1")"
+  info "$(L "1) macOS: System Settings > Privacy & Security > Local Network > turn on ${TERM_PROGRAM:-your terminal app}, then run the script again." \
+            "1) macOS: Системные настройки > Конфиденциальность и безопасность > Локальная сеть > включи ${TERM_PROGRAM:-свой терминал} и запусти скрипт заново.")"
+  info "$(L "2) The Mac and the TV must be on the same Wi-Fi, not a guest network (guest Wi-Fi keeps devices apart)." \
+            "2) Mac и ТВ должны быть в одной Wi-Fi сети, не гостевой (гостевая сеть изолирует устройства).")"
+}
+
+pair_tv() {  # pair_tv <ip> -> 0 when paired; asks for the code, retries with a new window
+  local ip="$1" pp code out
+  info "$(L "On the TV: Wireless debugging > \"Pair device with pairing code\". Keep that window open." \
+            "На ТВ: Отладка по Wi-Fi > «Подключить устройство с кодом». Не закрывай это окно.")"
+  while :; do
+    pp=""; for _ in $(seq 1 15); do pp="$(svc_on _adb-tls-pairing "$ip")"; [ -n "$pp" ] && break; sleep_s 2; done
+    if [ -z "$pp" ]; then
+      pp="$(digits "$(ask_str "$(L "Pairing window not seen on the network. The port after ':' under the code:" "Окно сопряжения не видно в сети. Порт после «:» под кодом:")")")" || exit 1
+      [ -n "$pp" ] || continue
+      pp="$ip:$pp"
+    fi
+    reachable "$pp" || { blocked_help "$pp"; ask_str "$(L "Enter = try again" "Enter — ещё раз")" >/dev/null || exit 1; continue; }
+    code="$(digits "$(ask_str "$(L "6-digit code from that window:" "6-значный код из этого окна:")")")" || exit 1
+    out="$(tmo 40 adb pair "$pp" "$code" 2>&1)"
+    case "$out" in *Successfully*) ok "$(L paired сопряжено)"; return 0 ;; esac
+    warn "$(L "pairing failed" "сопряжение не удалось"): $(printf '%s' "$out" | tail -n 1)"
+    info "$(L "Wrong or old code. On the TV close the window and open it again: new code." \
+              "Неверный или старый код. На ТВ закрой окно и открой снова: будет новый код.")"
+    ask_str "$(L "Enter when the new window is open" "Enter, когда новое окно открыто")" >/dev/null || exit 1
+  done
+}
+
+connect_tv() {  # connect_tv <ip> -> 0 when adb works on the TV
+  local ip="$1" cp i
+  cp="$(svc_on _adb-tls-connect "$ip")"
+  [ -n "$cp" ] || cp="$ip:5555"   # no Wireless debugging (older TV): classic network debugging
+  reachable "$cp" || { blocked_help "$cp"; return 1; }
+  tmo 15 adb connect "$cp" >/dev/null 2>&1
+  works "$cp" && { connected "$cp"; return 0; }
+  case "$cp" in
+    *:5555)
+      for i in 1 2 3 4 5 6 7 8 9 10; do   # the TV asks "Allow debugging?" for a new Mac
+        [ "$i" = 1 ] && info "$(L "On the TV: \"Allow debugging?\" -> Always allow, OK" "На ТВ: «Разрешить отладку?» -> Всегда разрешать, OK")"
+        sleep_s 3; works "$cp" && { connected "$cp"; return 0; }
+      done
+      return 1 ;;
+  esac
+  adb disconnect "$cp" >/dev/null 2>&1
+  pair_tv "$ip" || return 1
+  for i in 1 2 3 4 5; do   # the connect port can change after pairing
+    cp="$(svc_on _adb-tls-connect "$ip")"; [ -n "$cp" ] || cp="$ip:5555"
+    tmo 15 adb connect "$cp" >/dev/null 2>&1
+    works "$cp" && { connected "$cp"; return 0; }
+    sleep_s 2
+  done
+  warn "$(L "paired, but $cp does not answer" "сопряжено, но $cp не отвечает")"
   return 1
 }
-step_connect() {  # never gives up: searches, then asks, until the TV answers (Ctrl-C to stop)
+
+step_connect() {  # never gives up: Ctrl-C to stop
   say "$(L "Connecting to the TV" "Подключаюсь к ТВ")"
-  adb start-server >/dev/null 2>&1
   if [ -n "${TV_HOST:-}" ] && works "$TV_HOST"; then connected "$TV_HOST"; return; fi
-  [ -n "${TV_HOST:-}" ] && HOST_IN="$TV_HOST"
+  # A fresh adb server, started from this terminal: macOS lets each app onto the local network separately, and a
+  # server left running from elsewhere also remembers pairing windows that are long closed.
+  adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1
+  local ip="${TV_HOST:-${TV_IP:-}}" answer
+  ip="${ip%:*}"
   unset TV_HOST
+  info "$(L "On the TV: Settings > System > Developer options > Wireless debugging ON (? = how)." \
+            "На ТВ: Настройки > Система > Для разработчиков > Отладка по Wi-Fi — вкл. (? — как)")"
   while :; do
-    if [ -n "$HOST_IN" ]; then try_host "$HOST_IN" && { HOST_IN=""; return; }
-    else search_tv && return
-      warn "$(L "not found automatically (Wireless debugging off, or the network hides devices)" "автоматически не найден (Отладка по Wi-Fi выключена или сеть скрывает устройства)")"
+    if [ -z "$ip" ]; then
+      info "$(L "searching the network..." "ищу ТВ в сети...")"
+      ip="$(find_tv)"
+      if [ -n "$ip" ]; then
+        answer="$(ask_str "$(L "Found a TV: $ip (the IP shown in Wireless debugging). Is it yours? [Y/n, or type the right IP]" \
+                                "Найден ТВ: $ip (IP виден в Отладке по Wi-Fi). Это он? [Д/н, или введи правильный IP]")")" || exit 1
+      else
+        warn "$(L "no TV found (Wireless debugging off, or not the same Wi-Fi)" "ТВ не найден (Отладка по Wi-Fi выключена или другая Wi-Fi сеть)")"
+        answer="$(ask_str "$(L "Enter = search again, ? = how to turn it on, or type the TV's IP:" "Enter — искать снова, ? — как включить, или введи IP ТВ:")")" || exit 1
+      fi
+      case "$answer" in
+        '?') tv_help; ip=""; continue ;;
+        n|N|no|No|н|Н|нет|Нет) ip=""; answer="$(ask_str "$(L "TV IP:" "IP ТВ:")")" || exit 1 ;;
+      esac
+      case "$answer" in *[0-9].*[0-9]*) ip="${answer%%:*}"; ip="$(printf '%s' "$ip" | tr -cd '0-9.')" ;; esac
+      [ -n "$ip" ] || continue
     fi
-    HOST_IN="$(ask_str "$(L "TV IP:port (? = where to find it, Enter = search again):" "IP:порт ТВ (? — где взять, Enter — искать снова):")")" || exit 1
-    [ "$HOST_IN" = "?" ] && { tv_help; HOST_IN=""; }
+    connect_tv "$ip" && return
+    ask_str "$(L "Enter = try again" "Enter — ещё раз")" >/dev/null || exit 1
+    ip=""
   done
 }
 
@@ -396,7 +383,7 @@ step_wifi() {
       warn "$(L "Wi-Fi $cur was saved during the TV's first setup and would be lost. On the TV:" "Wi-Fi $cur сохранён при первой настройке ТВ и пропадёт. На ТВ:")"
       info "$(L "Settings > Network > $cur > Forget, join $cur again, turn Wireless debugging back on." "Настройки > Сеть > $cur > Удалить, подключиться к $cur заново, снова включить Отладку по Wi-Fi.")"
       pause "$(L Done? Готово?)"
-      unset TV_HOST; HOST_IN=""; step_connect
+      unset TV_HOST; step_connect
       continue
     fi
     if ask_yn "$(L "Forget old Wi-Fi networks from the first setup: $(printf '%s\n' "$owned" | cut -f2 | tr '\n' ' ')?" "Удалить старые сети Wi-Fi с первой настройки: $(printf '%s\n' "$owned" | cut -f2 | tr '\n' ' ')?")" Y; then
@@ -539,7 +526,7 @@ step_verify() {
     T --reboot >/dev/null 2>&1
     info "$(L "After the reboot turn Wireless debugging on again (new port)." "После перезагрузки снова включи Отладку по Wi-Fi (порт будет новый).")"
     sleep_s 40
-    unset TV_HOST; HOST_IN=""; step_connect
+    unset TV_HOST; step_connect
     check_disabled || warn "$(L "firmware turned them back on: --from debloat" "прошивка включила их обратно: --from debloat")"
     case "$(focused)" in *com.gathin.tvhome*) ok "$(L "boots into the panel" "загружается в панель")" ;; *) warn "$(focused)" ;; esac
   fi
