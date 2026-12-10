@@ -162,9 +162,19 @@ works() { [ "$(tmo 15 adb -s "$1" shell echo ok 2>/dev/null | tr -d '\r')" = ok 
 connected() { export TV_HOST="$1"; TV_IP="${1%:*}"; ok "$(L connected подключено): $TV_HOST"; }
 mdns_on() { mdns_lines "$1" | grep "^$2:" | head -n 1; }   # mdns_on <service> <ip> -> ip:port
 wait_mdns() { local i r; for i in 1 2 3 4 5 6; do r="$(mdns_on "$1" "$2")"; [ -n "$r" ] && { echo "$r"; return; }; sleep_s 2; done; }
+as_hostport() {  # as_hostport <ip> <answer> -> ip:port for "port" or "ip:port", empty for Enter, yes, да or anything else
+  local a; a="$(printf '%s' "$2" | tr -d ' \t\r')"
+  case "$a" in
+    *[!0-9.:]*|'') ;;
+    *:*) case "${a##*:}" in ''|*[!0-9]*) ;; *) printf '%s' "$a" ;; esac ;;
+    *.*) ;;
+    *) printf '%s:%s' "$1" "$a" ;;
+  esac
+}
 pair_with() {  # pair_with ip:pairing-port -> asks the code, pairs, shows adb's own error on failure
   local code out
   code="$(ask_str "$(L "6-digit code from the pairing window:" "6-значный код из окна сопряжения:")")" || exit 1
+  code="$(printf '%s' "$code" | tr -cd '0-9')"
   out="$(tmo 40 adb pair "$1" "$code" 2>&1)"
   case "$out" in *Successfully*) ok "$(L paired сопряжено)"; return 0 ;; esac
   warn "$(L "pairing failed" "сопряжение не удалось"): $(printf '%s' "$out" | tail -n 1)"
@@ -187,16 +197,20 @@ pair_manual() {  # pair_manual <ip>: this Mac was never paired with the TV; retr
       if [ -n "$pp" ]; then
         typed="$(ask_str "$(L "pairing window: $pp - the same IP:port as under the code on the TV? (Enter = yes, or type the TV's)" \
                                   "окно сопряжения: $pp — такой же IP:порт, как под кодом на ТВ? (Enter = да, или введи тот, что на ТВ)")" "")" || exit 1
+        typed="$(as_hostport "$1" "$typed")"   # Enter, yes, да: keep the found port
         [ -n "$typed" ] && pp="$typed"
       fi
-      [ -n "$pp" ] || { pp="$(ask_str "$(L "IP:port shown under the code in that window:" "IP:порт под кодом в этом окне:")")" || exit 1; }
+      while [ -z "$pp" ]; do
+        pp="$(ask_str "$(L "IP:port shown under the code in that window:" "IP:порт под кодом в этом окне:")")" || exit 1
+        pp="$(as_hostport "$1" "$pp")"
+      done
     fi
-    case "$pp" in *:*) ;; *) pp="$1:$pp" ;; esac   # only the port typed
     typed=""
     pair_with "$pp" && return 0
     info "$(L "On the TV close the pairing window and open it again (new code and port)." \
               "На ТВ закрой окно сопряжения и открой снова (будут новые код и порт).")"
     typed="$(ask_str "$(L "IP:port under the new code (Enter = find it on the network):" "IP:порт под новым кодом (Enter = найти в сети):")" "")" || exit 1
+    typed="$(as_hostport "$1" "$typed")"
   done
   return 1
 }
