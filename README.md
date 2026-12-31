@@ -1,7 +1,16 @@
 # android-tv-launcher
 
-My Android TV panel: a clean custom launcher as Home with my theme (dock, wallpaper), a clock
-screensaver and a power menu. Set up on my TCL C8L Google TV (G17, Android 14), and on any other
+![Home with pinned apps in two rows and the App library button](docs/home-apps.jpg)
+
+<details>
+<summary>Right after setup, on a TV set to English</summary>
+
+![Home after setup: only the Play Store is pinned](docs/home-fresh.jpg)
+
+</details>
+
+My Android TV panel: a clean custom launcher as Home with my theme (pinned apps, App library,
+wallpaper), a clock screensaver and a power menu. Set up on my TCL C8L Google TV (G17, Android 14), and on any other
 Android TV with the same script.
 
 Based on [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), trimmed down to what this TV needs.
