@@ -69,6 +69,15 @@ The theme (`work/tcl-c8l/theme/config.json`, used on every TV) turns on:
 
 `backup/`, `shots/` and `run/` (per TV: answers, what was switched off, the undo record) stay on this Mac (git-ignored).
 
+## Build and release
+
+```bash
+ci-cd-exec/build.sh    # only the APK of the launcher, to installers/
+ci-cd-exec/push.sh     # push main and publish it as release v<version> on both git servers
+```
+
+The version is `versionName` in `launcher/app/build.gradle`. A TV is still set up with `./setup.sh`, which builds its own APK.
+
 ## Rule
 
 Every change to the TV also goes into `setup.sh` / `work/tcl-c8l/`, so a fresh TV can be rebuilt
