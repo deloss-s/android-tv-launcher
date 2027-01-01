@@ -1,4 +1,9 @@
 {
+  "theme_id": "violet",
+  "theme_name": {
+    "en": "Violet",
+    "ru": "Фиолетовая"
+  },
   "material_you": true,
   "seed_color": "#6750A4",
   "dock_apps": [

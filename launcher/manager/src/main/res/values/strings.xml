@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Launcher Manager</string>
+    <string name="tab_control">Control</string>
+    <string name="tab_themes">Themes</string>
+
+    <string name="state_absent">Not installed</string>
+    <string name="state_absent_text">The TV uses its own home screen. Installing needs no internet: the launcher is inside this app.</string>
+    <string name="state_step">One step left</string>
+    <string name="state_step_text">The launcher is installed. Turn on its Home button helper, so that Home on the remote opens it.</string>
+    <string name="state_ready">Installed</string>
+    <string name="state_ready_text">The Home button opens the launcher.</string>
+    <string name="state_version">Version %1$s</string>
+    <string name="state_update">Version %1$s, this app has %2$s</string>
+
+    <string name="install">Install</string>
+    <string name="install_text">Make it the home screen</string>
+    <string name="update">Update</string>
+    <string name="update_text">To version %1$s</string>
+    <string name="reinstall">Reinstall</string>
+    <string name="reinstall_text">Your apps and theme stay</string>
+    <string name="finish">Turn on Home</string>
+    <string name="finish_text">The last step</string>
+    <string name="open">Open</string>
+    <string name="open_text">Go to the launcher</string>
+    <string name="remove">Remove</string>
+    <string name="remove_text">Back to the TV\'s own home screen</string>
+
+    <string name="working">Installing…</string>
+    <string name="removing">Removing…</string>
+    <string name="applying">Applying the theme…</string>
+
+    <string name="sources_title">Allow installing</string>
+    <string name="sources_text">The TV has to allow this app to install the launcher. On the next screen turn on \"%1$s\", then press Back.</string>
+    <string name="helper_title">Turn on the Home button</string>
+    <string name="helper_text">On the next screen go down to the end of the list, open \"%1$s\" and turn it on, then press Back until you are here again.\n\nThe TV warns that the service can read the screen and the text you type. The launcher uses it only to notice the TV\'s own home screen, to open itself instead, and for the power menu.</string>
+    <string name="remove_title">Remove the launcher?</string>
+    <string name="remove_question">The TV goes back to its own home screen: %1$s. The apps you pinned and the theme are deleted.</string>
+    <string name="stock_title">First turn on the TV\'s home screen</string>
+    <string name="stock_text">\"%1$s\" is switched off on this TV. On the next screen press \"Enable\", then press Back. After that the launcher can be removed.</string>
+    <string name="no_stock_title">It cannot be removed here</string>
+    <string name="no_stock_text">No other home screen was found on this TV. Without the launcher the TV would have none.</string>
+    <string name="settings_missing">This TV has no direct way to that screen. Find it in Settings.</string>
+
+    <string name="next">Continue</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+
+    <string name="failed_title">That did not work</string>
+    <string name="failed_conflict">A launcher signed with another key is installed. Remove it first, then install this one.</string>
+    <string name="failed_blocked">The TV did not allow it.</string>
+    <string name="failed_storage">There is not enough free space on the TV.</string>
+
+    <string name="theme_applied">In use</string>
+    <string name="theme_apply">Press to apply</string>
+    <string name="theme_chosen">Comes with the launcher</string>
+    <string name="theme_update_first">Update the launcher first, then change its theme.</string>
+    <string name="themes_text">How the launcher looks. Your pinned apps stay.</string>
+    <string name="theme_done">The theme is on</string>
+</resources>

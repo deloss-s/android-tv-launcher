@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The launcher is built first and packed into this app, so installing it on a TV needs no internet.
+evaluationDependsOn(':app')
+def launcher = project(':app').android.defaultConfig
+def packed = layout.buildDirectory.dir('generated/packed')
+
+// assets/launcher.apk, and assets/themes/<id>/ with config.json and wallpaper.jpg. A new theme is a new folder
+// here; the first one is the theme setup.sh uses.
+def packLauncher = tasks.register('packLauncher', Sync) {
+    dependsOn ':app:assembleRelease'
+    from(project(':app').layout.buildDirectory.file('outputs/apk/release/app-release.apk')) { rename { 'launcher.apk' } }
+    from("$rootDir/../work/tcl-c8l/theme") { include 'config.json', 'wallpaper.jpg'; into 'themes/violet' }
+    into packed
+}
+
+android {
+    namespace 'com.gathin.tvhome.manager'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.gathin.tvhome.manager'
+        minSdk 26
+        targetSdk 34
+        // One version for both: the launcher inside is always this one.
+        versionCode launcher.versionCode
+        versionName launcher.versionName
+    }
+
+    sourceSets.main.assets.srcDir packed
+    androidResources { noCompress 'apk' }
+    buildFeatures { buildConfig true }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../app/proguard-rules.pro'
+            // The launcher's key: ThemeProvider lets in only an app signed like the launcher.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+preBuild.dependsOn packLauncher
+tasks.configureEach { if (name.contains('ssets') || name.toLowerCase().contains('lint')) dependsOn packLauncher }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Управление лаунчером</string>
+    <string name="tab_control">Управление</string>
+    <string name="tab_themes">Темы</string>
+
+    <string name="state_absent">Не установлен</string>
+    <string name="state_absent_text">Сейчас на ТВ его обычный главный экран. Интернет для установки не нужен: лаунчер уже внутри этого приложения.</string>
+    <string name="state_step">Остался один шаг</string>
+    <string name="state_step_text">Лаунчер установлен. Включите его службу кнопки «Домой», чтобы кнопка на пульте открывала его.</string>
+    <string name="state_ready">Установлен</string>
+    <string name="state_ready_text">Кнопка «Домой» открывает лаунчер.</string>
+    <string name="state_version">Версия %1$s</string>
+    <string name="state_update">Версия %1$s, в этом приложении %2$s</string>
+
+    <string name="install">Установить</string>
+    <string name="install_text">Сделать главным экраном</string>
+    <string name="update">Обновить</string>
+    <string name="update_text">До версии %1$s</string>
+    <string name="reinstall">Переустановить</string>
+    <string name="reinstall_text">Приложения и тема останутся</string>
+    <string name="finish">Включить «Домой»</string>
+    <string name="finish_text">Последний шаг</string>
+    <string name="open">Открыть</string>
+    <string name="open_text">Перейти в лаунчер</string>
+    <string name="remove">Удалить</string>
+    <string name="remove_text">Вернуть обычный экран ТВ</string>
+
+    <string name="working">Устанавливаю…</string>
+    <string name="removing">Удаляю…</string>
+    <string name="applying">Применяю тему…</string>
+
+    <string name="sources_title">Разрешите установку</string>
+    <string name="sources_text">Нужно разрешить этому приложению установить лаунчер. На следующем экране включите «%1$s» и нажмите «Назад».</string>
+    <string name="helper_title">Включите кнопку «Домой»</string>
+    <string name="helper_text">На следующем экране спуститесь в конец списка, откройте «%1$s» и включите, затем нажимайте «Назад», пока не вернётесь сюда.\n\nТВ предупредит, что служба может читать экран и набранный текст. Лаунчеру она нужна, только чтобы заметить обычный главный экран ТВ и открыться вместо него, и для меню питания.</string>
+    <string name="remove_title">Удалить лаунчер?</string>
+    <string name="remove_question">Вернётся обычный главный экран ТВ: %1$s. Закреплённые приложения и тема удалятся.</string>
+    <string name="stock_title">Сначала включите экран ТВ</string>
+    <string name="stock_text">«%1$s» на этом ТВ выключен. На следующем экране нажмите «Включить», затем «Назад». После этого лаунчер можно удалить.</string>
+    <string name="no_stock_title">Здесь удалить нельзя</string>
+    <string name="no_stock_text">Другого главного экрана на этом ТВ не нашлось. Без лаунчера ТВ остался бы совсем без него.</string>
+    <string name="settings_missing">На этом ТВ нельзя открыть этот экран напрямую. Найдите его в Настройках.</string>
+
+    <string name="next">Продолжить</string>
+    <string name="cancel">Отмена</string>
+    <string name="ok">ОК</string>
+
+    <string name="failed_title">Не получилось</string>
+    <string name="failed_conflict">Установлен лаунчер с другой подписью. Сначала удалите его, потом установите этот.</string>
+    <string name="failed_blocked">ТВ этого не разрешил.</string>
+    <string name="failed_storage">На ТВ не хватает свободного места.</string>
+
+    <string name="theme_applied">Используется</string>
+    <string name="theme_apply">Нажмите, чтобы применить</string>
+    <string name="theme_chosen">Поставится вместе с лаунчером</string>
+    <string name="theme_update_first">Сначала обновите лаунчер, потом меняйте тему.</string>
+    <string name="themes_text">Внешний вид лаунчера. Закреплённые приложения останутся.</string>
+    <string name="theme_done">Тема применена</string>
+</resources>

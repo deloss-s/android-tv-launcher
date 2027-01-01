@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the APK of the launcher on this Mac and puts it into installers/. Nothing is pushed.
+# Builds the APK of Launcher Manager, with the launcher inside, and puts it into installers/. Nothing is pushed.
 #   ci-cd-exec/build.sh
 # 1. Installs the tools that are missing.
 # 2. Deletes the build that is there, whatever it is.
@@ -15,13 +15,14 @@ export PATH="/opt/homebrew/bin:$PATH"
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 CI=true
 
 # ---- this project ----
-# Installing it on a TV is setup.sh, as before.
+# The APK is launcher/manager; it carries the launcher (launcher/app) and its theme. setup.sh builds only the launcher.
 platforms="android"
 version_file=launcher/app/build.gradle
 version=$(sed -n "s/^ *versionName '\(.*\)'/\1/p" "$version_file")
 installer() { echo "android-tv-launcher-$version-Android.apk"; }
-# Everything outside launcher/ is not in the app.
-not_in_app=(':!*.md' ':(exclude,glob)[!l]*/**' ':(exclude,glob)[!l]*' ':!launcher/build-and-install*')
+# Everything outside launcher/ is not in the app, except the theme in work/tcl-c8l/theme/.
+not_in_app=(':!*.md' ':(exclude,glob)[!lw]*/**' ':(exclude,glob)[!lw]*' ':!launcher/build-and-install*'
+  ':!work/generic' ':!work/tcl-c8l/batches' ':(exclude,glob)work/tcl-c8l/*')
 
 tools() {
   android_sdk "platforms;android-34" "build-tools;37.0.0"
@@ -29,12 +30,13 @@ tools() {
   [ -f launcher/local.properties ] || echo "sdk.dir=$ANDROID_HOME" >launcher/local.properties
 }
 
-clean() { remove launcher/app/build; }
+clean() { remove launcher/app/build launcher/manager/build; }
 
 build_android() {
-  (cd launcher && ./gradlew --console=plain -q assembleRelease)
-  "$(newest "$ANDROID_HOME/build-tools")/apksigner" verify launcher/app/build/outputs/apk/release/app-release.apk
-  publish launcher/app/build/outputs/apk/release/app-release.apk android
+  (cd launcher && ./gradlew --console=plain -q :manager:assembleRelease)
+  local apk=launcher/manager/build/outputs/apk/release/manager-release.apk
+  "$(newest "$ANDROID_HOME/build-tools")/apksigner" verify "$apk"
+  publish "$apk" android
 }
 
 # ---- the same in every project with installers ----

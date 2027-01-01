@@ -188,6 +188,11 @@ public class HomeKeyService extends AccessibilityService {
         GuardKeep.stepOut(this);
     }
 
+    /** The theme changed while this helper runs (ThemeProvider). Main thread. */
+    static void reload() {
+        if (running != null) running.loadConfig();
+    }
+
     private void loadConfig() {
         // Keycodes and the panel choice can also come from a theme; theme.sh restarts this service.
         Config config = Config.load(this);

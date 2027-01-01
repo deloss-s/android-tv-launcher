@@ -85,11 +85,6 @@ final class Material {
         if (v instanceof android.widget.TextView && v.isDuplicateParentStateEnabled()) {
             android.widget.TextView t = (android.widget.TextView) v;
             t.setTextColor(v.getId() == R.id.status ? dimText() : pillText());
-            // Medium for the small status line, so it reads on the primary fill. Rows are styled as they are
-            // made (MainActivity.inputRow), before the menu measures its widest row.
-            if (v.getId() == R.id.status && android.os.Build.VERSION.SDK_INT >= 28) {
-                t.setTypeface(android.graphics.Typeface.create(t.getTypeface(), 500, false));
-            }
         } else if (v instanceof android.widget.ImageView && v.isDuplicateParentStateEnabled()
                 && ((android.widget.ImageView) v).getImageTintList() != null) {
             ((android.widget.ImageView) v).setImageTintList(pillText());

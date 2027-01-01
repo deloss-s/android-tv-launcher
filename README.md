@@ -15,7 +15,36 @@ Android TV with the same script.
 
 Based on [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), trimmed down to what this TV needs.
 
-## Set up a TV
+## Launcher Manager: an app on the TV
+
+![Launcher Manager: Control with Open, Reinstall and Remove](docs/manager.jpg)
+
+One APK from the releases, installed on the TV from a USB stick, a file manager or with `adb install`. It changes
+nothing when opened. The launcher and its theme are inside, and the app has no internet permission.
+
+- **Control**: install, update or reinstall the launcher, open it, or remove it and go back to the TV's own home screen.
+- **Themes**: the looks of the launcher. For now there is one, Violet.
+
+The TV asks for two permissions at the first install, and the app leads to both screens: to install apps, and to
+turn on the accessibility service "Home button". An app cannot switch the TV's own home screen off, so
+that one stays on, and the service opens the launcher in its place. It can show for a moment on Home or after a restart.
+
+If `setup.sh` switched the TV's own home screen off, Remove first leads to the screen that turns it on again:
+without it the TV would have no home screen.
+
+`setup.sh` does more: it also switches off the bloat and the stock home screen, and sets the clock screensaver.
+
+Limitations:
+
+- Tested on a Google TV emulator (Android 14), not yet on a real TV.
+- Some TVs have no accessibility settings for other apps' services. There the Home button cannot be taken over
+  from the app; use `setup.sh`.
+- The APK is signed with the debug key of the Mac that built it. A launcher built on another Mac has to be removed first.
+
+A new theme is a folder with `config.json` (`theme_id`, `theme_name`) and `wallpaper.jpg`, added to `packLauncher` in
+`launcher/manager/build.gradle`.
+
+## Set up a TV from a Mac
 
 ```bash
 ./setup.sh        # English
@@ -61,7 +90,8 @@ The theme (`work/tcl-c8l/theme/config.json`, used on every TV) turns on:
 | Path | What |
 |---|---|
 | `setup.sh` | The one-shot redeploy script |
-| `launcher/` | The launcher (`com.gathin.tvhome`), plain Java, `minSdk` 26 |
+| `launcher/app/` | The launcher (`com.gathin.tvhome`), plain Java, `minSdk` 26 |
+| `launcher/manager/` | Launcher Manager (`com.gathin.tvhome.manager`), the app that carries it |
 | `work/tcl-c8l/` | My TCL's config: `debloat.txt`, `batches/`, `theme/` (config.json, wallpaper), `restore.sh` |
 | `work/generic/batches/` | What the generic profile switches off on other TVs |
 | `work/tcl-c8l/README.md` | Notes: what was changed, how to tweak the dock/wallpaper, firmware updates |
@@ -72,11 +102,11 @@ The theme (`work/tcl-c8l/theme/config.json`, used on every TV) turns on:
 ## Build and release
 
 ```bash
-ci-cd-exec/build.sh    # only the APK of the launcher, to installers/
+ci-cd-exec/build.sh    # the APK of Launcher Manager with the launcher inside, to installers/
 ci-cd-exec/push.sh     # push main and publish it as release v<version> on both git servers
 ```
 
-The version is `versionName` in `launcher/app/build.gradle`. A TV is still set up with `./setup.sh`, which builds its own APK.
+The version of both is `versionName` in `launcher/app/build.gradle`; raise `versionCode` with it. A TV is still set up with `./setup.sh`, which builds its own APK.
 
 ## Rule
 

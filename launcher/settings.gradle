@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "tvhome"
 include ':app'
+// The app for the TV that installs, removes and themes the launcher; it carries the launcher's APK.
+include ':manager'

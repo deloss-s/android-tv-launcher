@@ -209,12 +209,13 @@
         </service>
 
         <!-- tools/theme.sh writes the theme through this where the shell can't reach Android/data;
-             see ThemeProvider. WRITE_SECURE_SETTINGS: the adb shell has it, ordinary apps don't. -->
+             see ThemeProvider. It checks the caller itself: WRITE_SECURE_SETTINGS (the adb shell has it, ordinary
+             apps don't) or the launcher's own signature (the launcher manager). -->
         <provider
             android:name=".ThemeProvider"
             android:authorities="${applicationId}.theme"
             android:exported="true"
-            android:permission="android.permission.WRITE_SECURE_SETTINGS" />
+            tools:ignore="ExportedContentProvider" />
 
         <!-- The remote's Input button (KEYCODE_TV or KEYCODE_TV_INPUT) opens the input switcher, and input_key_keycodes and
          app_keys (config.xml or a theme) bring back other remote buttons; see InputKeyService. -->
