@@ -29,7 +29,7 @@ tools() {
   [ -f launcher/local.properties ] || echo "sdk.dir=$ANDROID_HOME" >launcher/local.properties
 }
 
-clean() { rm -rf launcher/app/build; }
+clean() { remove launcher/app/build; }
 
 build_android() {
   (cd launcher && ./gradlew --console=plain -q assembleRelease)
@@ -81,6 +81,9 @@ android_sdk() {
   done
 }
 newest() { ls -d "$1"/* | sort -V | tail -1; }
+
+# Gradle may still be writing there for a moment after a build.
+remove() { rm -rf "$@" 2>/dev/null || { sleep 3; rm -rf "$@"; } || echo "Not everything could be deleted: $*" >&2; }
 
 # Puts a finished file into installers/.
 publish() { # <built file> <platform>
