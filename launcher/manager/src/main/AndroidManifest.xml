@@ -5,7 +5,12 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-    <!-- No INTERNET on purpose: the launcher and its themes are inside this app. -->
+    <!-- Only to reach this TV's own ADB: Android has no permission for local connections alone. The launcher and its
+         themes are inside this app, nothing is downloaded. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Given over ADB at the first setup: switches Wireless debugging on for the work and off after it. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Only this app can send itself the installer's results, also before Android 13's RECEIVER_NOT_EXPORTED. -->
     <permission android:name="com.gathin.tvhome.manager.RESULTS" android:protectionLevel="signature" />
     <uses-permission android:name="com.gathin.tvhome.manager.RESULTS" />
@@ -26,6 +31,33 @@
         <package android:name="com.mitv.tvhome" />
         <!-- The theme's live TV app, left out of it on a TV that does not have it. -->
         <package android:name="com.tcl.tv" />
+        <!-- What setup.sh switches off: for the names in the question about it. -->
+        <package android:name="android.autoinstalls.config.google.gtvpai" />
+        <package android:name="com.google.android.partnersetup" />
+        <package android:name="com.google.android.feedback" />
+        <package android:name="com.android.tv.feedbackconsent" />
+        <package android:name="com.tcl.ttvs" />
+        <package android:name="com.tcl.logkit" />
+        <package android:name="com.tcl.usercenter" />
+        <package android:name="com.tcl.channelplus" />
+        <package android:name="com.tcl.tv.tclhome_passive" />
+        <package android:name="com.tcl.partnercustomizer" />
+        <package android:name="com.tcl.interactive" />
+        <package android:name="com.tcl.messagebox" />
+        <package android:name="com.tcl.waterfall.overseas" />
+        <package android:name="com.mirakulo.astrotv.service" />
+        <package android:name="com.tcl.exhibit" />
+        <package android:name="com.tcl.esticker" />
+        <package android:name="com.tcl.hotelmenu" />
+        <package android:name="com.tcl.ocean.instructions" />
+        <package android:name="com.tcl.repairguide" />
+        <package android:name="com.tcl.guard" />
+        <package android:name="com.tcl.smartlink.core" />
+        <package android:name="com.amazon.amazonvideo.livingroom" />
+        <package android:name="com.netflix.ninja" />
+        <package android:name="com.google.android.youtube.tvmusic" />
+        <package android:name="com.google.android.play.games" />
+        <package android:name="com.tcl.ui_mediaCenter" />
     </queries>
 
     <application
@@ -47,5 +79,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- The launcher brings the pairing code here (its PairingWatch). Checks the caller's signature itself. -->
+        <provider
+            android:name=".PairProvider"
+            android:authorities="com.gathin.tvhome.manager.pair"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
     </application>
 </manifest>

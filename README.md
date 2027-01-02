@@ -20,29 +20,42 @@ Based on [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT), trimmed d
 ![Launcher Manager: Control with Open, Reinstall and Remove](docs/manager.jpg)
 
 One APK from the releases, installed on the TV from a USB stick, a file manager or with `adb install`. It changes
-nothing when opened. The launcher and its theme are inside, and the app has no internet permission.
+nothing when opened. The launcher, its theme and the lists of what to switch off are inside: nothing is downloaded.
+The result is the same as with `setup.sh`, without a Mac.
 
 - **Control**: install, update or reinstall the launcher, open it, or remove it and go back to the TV's own home screen.
 - **Themes**: the looks of the launcher. For now there is one, Violet.
 
-The TV asks for two permissions at the first install, and the app leads to both screens: to install apps, and to
-turn on the accessibility service "Home button". An app cannot switch the TV's own home screen off, so
-that one stays on, and the service opens the launcher in its place. It can show for a moment on Home or after a restart.
+The first install takes three steps, and the app leads to each screen:
 
-If `setup.sh` switched the TV's own home screen off, Remove first leads to the screen that turns it on again:
-without it the TV would have no home screen.
+1. Allow it to install apps, and install the launcher.
+2. Turn on the accessibility service "Home button".
+3. Turn on Wireless debugging and open "Pair device with pairing code". The service reads the code from that screen
+   and the app goes on by itself (leaving the screen cancels the code, so it cannot be typed in by hand).
 
-`setup.sh` does more: it also switches off the bloat and the stock home screen, and sets the clock screensaver.
+Then the app does over ADB, on the TV itself, what `setup.sh` does from the Mac: gives the launcher its permissions,
+switches off the bloat (it shows the list and asks), the setup wizard, the TV's own home screen and its screensaver,
+sets the clock screensaver, checks that Home works and turns debugging off. It talks only to the TV it runs on; that is
+what the internet permission is for, Android has none for local connections alone. Its ADB key is stored encrypted
+with the Android Keystore.
+
+Remove puts all of it back, also on a TV that was set up by `setup.sh`: its own home screen, what was switched off and
+the screensaver. Without ADB it can only lead to the screen that turns the TV's own home screen on.
 
 Limitations:
 
-- The TV's own home screen shows for a moment on every Home press. On a TCL C8L it also stays after a restart: TCL
-  does not start the Home button service at boot without a permission that only ADB can give. `setup.sh` has neither
-  problem, because it switches the TV's own home screen off.
+- Tested on a Google TV emulator (Android 14), not yet on a real TV. The TCL list and the TCL permission to start at
+  boot could not be tested there.
+- Wireless debugging needs Wi-Fi (not the internet). On a cable, connect Wi-Fi for the setup; the cable can go back after.
+- Android 10 and older have no Wireless debugging. There the app needs ADB over the network on port 5555, or use `setup.sh`.
 - Google Play Protect can block this app as "may be harmful".
-- Some TVs have no accessibility settings for other apps' services. There the Home button cannot be taken over
-  from the app; use `setup.sh`.
+- Some TVs have no accessibility settings for other apps' services; use `setup.sh` there.
+- A TV maker's own home screen the app does not know stays on next to the launcher.
+- Not done here, unlike in `setup.sh`: the backup on the Mac, setting the time zone and opening my apps in Google Play.
 - The APK is signed with the debug key of the Mac that built it. A launcher built on another Mac has to be removed first.
+
+ADB on the TV: [libadb-android](https://github.com/MuntashirAkon/libadb-android) (Apache-2.0 or GPL-3.0),
+[spake2-java](https://github.com/MuntashirAkon/spake2-java) (LGPL-3.0), [Conscrypt](https://github.com/google/conscrypt) (Apache-2.0).
 
 A new theme is a folder with `config.json` (`theme_id`, `theme_name`) and `wallpaper.jpg`, added to `packLauncher` in
 `launcher/manager/build.gradle`.
@@ -114,4 +127,5 @@ The version of both is `versionName` in `launcher/app/build.gradle`; raise `vers
 ## Rule
 
 Every change to the TV also goes into `setup.sh` / `work/tcl-c8l/`, so a fresh TV can be rebuilt
-with the script alone.
+with the script alone, and into `Setup.java` of Launcher Manager if it is a new command: the package
+lists and the theme are shared, the commands are not.

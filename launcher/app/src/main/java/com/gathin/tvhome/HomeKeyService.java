@@ -103,6 +103,7 @@ public class HomeKeyService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         running = this;
+        watchPairing();
         settingsScancodes = getResources().getIntArray(R.array.settings_key_scancodes);
         // The service is directBootAware: Android 11 skips a service that is not while the user is still
         // locked at boot, writes accessibility_enabled=0 and, on TCL G03 firmware, never binds it after the
@@ -144,6 +145,7 @@ public class HomeKeyService extends AccessibilityService {
     @Override
     public void onDestroy() {
         if (running == this) running = null;
+        if (pairing != null) pairing.stop();
         RemoteKeys.release(this);
         stopWaitingForUnlock();
         if (screenOnReceiver != null) unregisterReceiver(screenOnReceiver);
@@ -191,6 +193,21 @@ public class HomeKeyService extends AccessibilityService {
     /** The theme changed while this helper runs (ThemeProvider). Main thread. */
     static void reload() {
         if (running != null) running.loadConfig();
+    }
+
+    private PairingWatch pairing;
+
+    /** The manager wants to pair, or no longer does (ThemeProvider). Main thread. */
+    static void watchPairing(boolean on) {
+        PairingWatch.until = on ? SystemClock.elapsedRealtime() + PairingWatch.LASTS_MS : 0;
+        if (running != null) running.watchPairing();
+    }
+
+    /** Also when Android binds this service anew while the manager waits. */
+    private void watchPairing() {
+        if (pairing != null) pairing.stop();
+        pairing = SystemClock.elapsedRealtime() < PairingWatch.until ? new PairingWatch(this) : null;
+        if (pairing != null) pairing.start();
     }
 
     private void loadConfig() {

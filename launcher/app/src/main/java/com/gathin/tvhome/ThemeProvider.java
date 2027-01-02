@@ -48,6 +48,10 @@ public class ThemeProvider extends ContentProvider {
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         checkCaller();
+        if ("pairing".equals(method)) {   // see PairingWatch; arg "on" or "off"
+            new Handler(Looper.getMainLooper()).post(() -> HomeKeyService.watchPairing("on".equals(arg)));
+            return Bundle.EMPTY;
+        }
         if (!"reload".equals(method)) return null;
         SharedPreferences choices = getContext().getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE);
         choices.edit().putLong(Config.SETTINGS_REVISION_KEY, choices.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();

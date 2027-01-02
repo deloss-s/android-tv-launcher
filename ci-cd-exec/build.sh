@@ -22,7 +22,7 @@ version=$(sed -n "s/^ *versionName '\(.*\)'/\1/p" "$version_file")
 installer() { echo "android-tv-launcher-$version-Android.apk"; }
 # Everything outside launcher/ is not in the app, except the theme in work/tcl-c8l/theme/.
 not_in_app=(':!*.md' ':(exclude,glob)[!lw]*/**' ':(exclude,glob)[!lw]*' ':!launcher/build-and-install*'
-  ':!work/generic' ':!work/tcl-c8l/batches' ':(exclude,glob)work/tcl-c8l/*')
+  ':(exclude,glob)work/tcl-c8l/*')
 
 tools() {
   android_sdk "platforms;android-34" "build-tools;37.0.0"

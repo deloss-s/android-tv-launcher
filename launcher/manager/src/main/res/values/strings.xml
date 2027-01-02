@@ -7,7 +7,7 @@
     <string name="state_absent">Not installed</string>
     <string name="state_absent_text">The TV uses its own home screen. Installing needs no internet: the launcher is inside this app.</string>
     <string name="state_step">One step left</string>
-    <string name="state_step_text">The launcher is installed. Turn on its Home button helper, so that Home on the remote opens it.</string>
+    <string name="state_step_text">The launcher is installed, but the TV\'s own home screen is still on: it shows on Home and after a restart. The last step switches it off.</string>
     <string name="state_ready">Installed</string>
     <string name="state_ready_text">The Home button opens the launcher.</string>
     <string name="state_version">Version %1$s</string>
@@ -19,7 +19,7 @@
     <string name="update_text">To version %1$s</string>
     <string name="reinstall">Reinstall</string>
     <string name="reinstall_text">Your apps and theme stay</string>
-    <string name="finish">Turn on Home</string>
+    <string name="finish">Finish setup</string>
     <string name="finish_text">The last step</string>
     <string name="open">Open</string>
     <string name="open_text">Go to the launcher</string>
@@ -33,7 +33,7 @@
     <string name="sources_title">Allow installing</string>
     <string name="sources_text">The TV has to allow this app to install the launcher. On the next screen turn on \"%1$s\", then press Back.</string>
     <string name="helper_title">Turn on the Home button</string>
-    <string name="helper_text">On the next screen go down to the end of the list, open \"%1$s\" and turn it on, then press Back until you are here again.\n\nThe TV warns that the service can read the screen and the text you type. The launcher uses it only to notice the TV\'s own home screen, to open itself instead, and for the power menu.</string>
+    <string name="helper_text">On the next screen go down to the end of the list, open \"%1$s\" and turn it on, then press Back until you are here again.\n\nThe TV warns that the service can read the screen and the text you type. The launcher uses it only to notice the TV\'s own home screen, to open itself instead, for the power menu, and once to read the pairing code in the next step.</string>
     <string name="remove_title">Remove the launcher?</string>
     <string name="remove_question">The TV goes back to its own home screen: %1$s. The apps you pinned and the theme are deleted.</string>
     <string name="stock_title">First turn on the TV\'s home screen</string>
@@ -57,4 +57,30 @@
     <string name="theme_update_first">Update the launcher first, then change its theme.</string>
     <string name="themes_text">How the launcher looks. Your pinned apps stay.</string>
     <string name="theme_done">The theme is on</string>
+
+    <string name="connecting">Connecting to the TV…</string>
+    <string name="doing_check">Checking…</string>
+    <string name="doing_apps">Switching extra apps off…</string>
+    <string name="doing_home">Making it the home screen…</string>
+    <string name="developer_title">Turn on developer options</string>
+    <string name="developer_text">On the next screen find \"Android TV OS build\" and press OK on it 7 times. Then come back here and try again.</string>
+    <string name="wifi_title">Connect the TV to Wi-Fi</string>
+    <string name="wifi_text">Android opens the access this step needs only over Wi-Fi. Unplug the network cable and join Wi-Fi, then try again. Internet is not needed, and the cable can go back afterwards.</string>
+    <string name="pair_title">Let this app set up the TV</string>
+    <string name="pair_text">On the next screen:\n1. Open \"Wireless debugging\" and turn it on. If the TV asks, tick \"Always allow on this network\" and allow it.\n2. Choose \"Pair device with pairing code\".\n\nThere is no need to remember the code: the \"Home button\" service reads it from that screen, and this app opens again by itself. Debugging is turned off when the work is done.</string>
+    <string name="old_title">Allow debugging</string>
+    <string name="old_text">On the next screen turn on \"USB debugging\", and \"Network debugging\" if the TV has it. Then come back, choose \"Finish setup\" tick \"Always allow\" and answer \"Allow\" to the TV. If that does not help, this TV can only be set up from a computer with setup.sh.</string>
+    <string name="extras_title">Switch extra apps off?</string>
+    <string name="extras_text">Preinstalled apps and services this TV can do without (%1$d): %2$s.\n\nNothing is deleted, and Remove switches them on again.</string>
+    <string name="extras_off">Switch off</string>
+    <string name="extras_keep">Keep them</string>
+    <string name="done_title">Done</string>
+    <string name="done_text">The launcher is now the only home screen, also after a restart. Debugging is off again.</string>
+    <string name="remove_all">The TV goes back to how it was: its own home screen (%1$s), the apps that were switched off and the old screensaver. The apps you pinned and the theme are deleted.</string>
+    <string name="problem_wizard">The first setup of the TV is not finished. Finish it, then try again.</string>
+    <string name="problem_wifi">Wi-Fi %1$s was saved during the first setup of the TV and would be lost. In Settings, Network, forget it, join it again and come back. Nothing has been changed.</string>
+    <string name="problem_start">The launcher did not start, so the TV\'s own home screen was left on.\n%1$s</string>
+    <string name="problem_home">Home did not switch over, the TV\'s own home screen is on again.\n%1$s</string>
+    <string name="problem_other_home">This TV has its maker\'s own home screen (%1$s), which is not known to be safe to switch off. It stays on next to the launcher.</string>
+    <string name="without">Without it</string>
 </resources>

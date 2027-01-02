@@ -20,6 +20,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -38,8 +40,10 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,7 +58,7 @@ public class MainActivity extends Activity {
     private static final int THEMES_SINCE = 13;
 
     /** What to go on with when the user comes back from a settings screen. */
-    private enum Wait { NONE, SOURCES, HELPER, STOCK }
+    private enum Wait { NONE, SOURCES, HELPER, STOCK, PAIR }
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private Launcher launcher;
@@ -75,6 +79,10 @@ public class MainActivity extends Activity {
     private boolean started;
     private Object lastFocus;
     private boolean focusAway;
+    /** work() is running and ends by itself, unlike an install that waits for the TV's answer. */
+    private volatile boolean working;
+    /** The launcher has just paired this app and brought it back. */
+    private boolean paired;
 
     private final BroadcastReceiver results = new BroadcastReceiver() {
         @Override
@@ -101,6 +109,13 @@ public class MainActivity extends Activity {
         filter.addAction(REMOVED);
         listen(filter);
         buildFrame();
+        paired = state == null && getIntent().getBooleanExtra("paired", false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        paired = intent.getBooleanExtra("paired", false);
     }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")   // the flag is from Android 13; the permission guards every version
@@ -122,15 +137,23 @@ public class MainActivity extends Activity {
         Wait back = wait;
         wait = Wait.NONE;
         // The confirmation closed without a result broadcast on some firmware: show what is really there.
-        if (busy != null && started) busy = null;
+        if (busy != null && started && !working) busy = null;
         started = true;
         refresh();
         if (back == Wait.SOURCES && getPackageManager().canRequestPackageInstalls()) install();
         if (back == Wait.STOCK) {
             String stock = launcher.stockHome();
-            if (stock != null && launcher.isOn(stock)) askRemove();
+            if (stock != null && launcher.isOn(stock)) removeByHand(stock);
         }
-        if (back == Wait.HELPER && ready()) launcher.open(this);
+        if (back == Wait.HELPER && launcher.helperOn()) finishSetup();
+        if (paired) {
+            paired = false;
+            String stock = launcher.stockHome();
+            if (getPreferences(MODE_PRIVATE).getBoolean("removing", false) && stock != null) remove(stock);
+            else finishSetup();
+        } else if (back == Wait.PAIR) {
+            worker.execute(() -> launcher.watchPairing(false));
+        }
     }
 
     @Override
@@ -141,8 +164,94 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** As setup.sh leaves it: Home is the launcher's alone, the TV's own home screen does not show at all. */
     private boolean ready() {
-        return launcher.installed() != null && (launcher.ownsHome() || launcher.helperOn());
+        return launcher.installed() != null && launcher.ownsHome();
+    }
+
+    private boolean outdated() {
+        PackageInfo installed = launcher.installed();
+        return installed == null || installed.versionCode < BuildConfig.VERSION_CODE;
+    }
+
+    // ---- the last step: ADB to this TV, then everything setup.sh does
+
+    private void finishSetup() {
+        if (outdated()) { install(); return; }
+        Set<String> offer = new LinkedHashSet<>();
+        boolean[] connected = new boolean[1];
+        work(R.string.connecting, () -> {
+            connected[0] = adb().connectSelf();
+            if (connected[0]) offer.addAll(new Setup(this, adb(), launcher).offer());
+        }, () -> {
+            if (!connected[0]) askPairing(null);
+            else if (offer.isEmpty()) runSetup(false);
+            else ask(R.string.extras_title, getString(R.string.extras_text, offer.size(), String.join(", ", offer)),
+                        R.string.extras_off, () -> runSetup(true), R.string.extras_keep, () -> runSetup(false));
+        });
+    }
+
+    private Adb adb() throws IOException {
+        try { return Adb.get(this); }
+        catch (java.security.GeneralSecurityException e) { throw new IOException(e); }
+    }
+
+    /** What is still missing for ADB to this TV, one thing at a time. `without` is the way that needs no ADB, if any. */
+    private void askPairing(Runnable without) {
+        int other = without == null ? R.string.cancel : R.string.without;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("removing", without != null).apply();
+        if (Settings.Global.getInt(getContentResolver(), Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 1) {
+            ask(R.string.developer_title, getString(R.string.developer_text), R.string.next,
+                    () -> openSettings(Wait.NONE, new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), null), other, without);
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 30) {
+            ask(R.string.old_title, getString(R.string.old_text), R.string.next,
+                    () -> openSettings(Wait.NONE, new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS), null), other, without);
+            return;
+        }
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        NetworkCapabilities net = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        if (net == null || !net.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            ask(R.string.wifi_title, getString(R.string.wifi_text), R.string.next,
+                    () -> openSettings(Wait.NONE, new Intent(Settings.ACTION_WIFI_SETTINGS), null), other, without);
+            return;
+        }
+        if (!launcher.helperOn()) { askHelper(); return; }   // it reads the pairing code
+        ask(R.string.pair_title, getString(R.string.pair_text), R.string.next, () -> {
+            worker.execute(() -> launcher.watchPairing(true));
+            openSettings(Wait.PAIR, new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS), null);
+        }, other, without);
+    }
+
+    private void runSetup(boolean extrasOff) {
+        work(R.string.doing_check, () -> {
+            try { new Setup(this, adb(), launcher).run(extrasOff, chosen, this::progress); }
+            finally { adb().shut(); }
+        }, () -> ask(R.string.done_title, getString(R.string.done_text), R.string.open, () -> launcher.open(this), R.string.ok, null));
+    }
+
+    /** Back from the TV's "Allow debugging?": a yes connects at once. */
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!working) return;
+        content.removeCallbacks(refused);
+        if (focused && questioned) content.postDelayed(refused, 4000);
+        questioned = !focused;
+    }
+
+    private final Runnable refused = () -> {
+        try { adb().giveUp(); } catch (IOException ignored) { /* nothing to give up */ }
+    };
+    private boolean questioned;
+
+    private void progress(int text) {
+        runOnUiThread(() -> {
+            if (isDestroyed() || !working) return;
+            busy = getString(text);
+            refresh();
+        });
     }
 
     // ---- actions
@@ -176,7 +285,36 @@ public class MainActivity extends Activity {
         String stock = launcher.stockHome();
         if (stock == null) {
             ask(R.string.no_stock_title, getString(R.string.no_stock_text), R.string.ok, null);
-        } else if (!launcher.isOn(stock)) {
+        } else if (known() || launcher.ownsHome() && launcher.helperOn() && !outdated()) {
+            ask(R.string.remove_title, getString(R.string.remove_all, launcher.label(stock)), R.string.remove, () -> remove(stock));
+        } else {
+            removeByHand(stock);
+        }
+    }
+
+    /** Over ADB, as it was set up: by this app or by setup.sh. */
+    private void remove(String stock) {
+        boolean[] connected = new boolean[1];
+        work(R.string.removing, () -> {
+            connected[0] = adb().connectSelf();
+            if (!connected[0]) return;
+            try { new Setup(this, adb(), launcher).undo(stock); }
+            finally { adb().shut(); }
+        }, () -> {
+            if (connected[0]) return;
+            if (launcher.helperOn() && !outdated()) askPairing(() -> removeByHand(stock));
+            else removeByHand(stock);
+        });
+    }
+
+    private boolean known() {
+        try { return adb().known(); }
+        catch (IOException e) { return false; }
+    }
+
+    /** Without ADB: the user switches the TV's own home screen on, and the TV asks about removing the launcher. */
+    private void removeByHand(String stock) {
+        if (!launcher.isOn(stock)) {
             ask(R.string.stock_title, getString(R.string.stock_text, launcher.label(stock)), R.string.next,
                     () -> openSettings(Wait.STOCK, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             Uri.parse("package:" + stock)), new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)));
@@ -202,7 +340,7 @@ public class MainActivity extends Activity {
             work(R.string.applying, () -> {
                 if (launcher.currentConfig() == null) launcher.apply(chosen);
                 else launcher.refreshHome();
-            }, () -> { if (!ready()) askHelper(); });
+            }, () -> { if (!ready()) finishSetup(); });
             return;
         }
         refresh();
@@ -233,6 +371,7 @@ public class MainActivity extends Activity {
     /** Runs it off the main thread. An install or a removal ends with a broadcast instead: done is null. */
     private void work(int label, Work work, Runnable done) {
         busy = getString(label);
+        working = done != null;
         refresh();
         worker.execute(() -> {
             Exception failure = null;
@@ -242,8 +381,14 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed() || failed == null && done == null) return;
                 busy = null;
+                working = false;
                 refresh();
                 if (failed == null) done.run();
+                else if (failed instanceof Setup.Problem) {
+                    Setup.Problem p = (Setup.Problem) failed;
+                    Log.w(TAG, failed);
+                    ask(R.string.failed_title, getString(p.text, p.detail), R.string.ok, null);
+                }
                 else {
                     Log.w(TAG, failed);
                     ask(R.string.failed_title, String.valueOf(failed.getMessage()), R.string.ok, null);
@@ -431,7 +576,7 @@ public class MainActivity extends Activity {
             row.addView(action(R.drawable.ic_install, R.string.install, getString(R.string.install_text), this::install));
         } else {
             if (ready) row.addView(action(R.drawable.ic_open, R.string.open, getString(R.string.open_text), () -> launcher.open(this)));
-            else row.addView(action(R.drawable.ic_home, R.string.finish, getString(R.string.finish_text), this::askHelper));
+            else row.addView(action(R.drawable.ic_home, R.string.finish, getString(R.string.finish_text), this::finishSetup));
             row.addView(older
                     ? action(R.drawable.ic_install, R.string.update, getString(R.string.update_text, BuildConfig.VERSION_NAME), this::install)
                     : action(R.drawable.ic_install, R.string.reinstall, getString(R.string.reinstall_text), this::install));
@@ -514,6 +659,10 @@ public class MainActivity extends Activity {
 
     /** A question with a button to go on, and Cancel unless there is nothing to go on with. */
     private void ask(int title, String text, int yes, Runnable run) {
+        ask(title, text, yes, run, R.string.cancel, null);
+    }
+
+    private void ask(int title, String text, int yes, Runnable run, int other, Runnable runOther) {
         if (dialog != null) dialog.dismiss();
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -533,8 +682,11 @@ public class MainActivity extends Activity {
         });
         buttons.addView(go, new LinearLayout.LayoutParams(-2, dp(42)));
         if (run != null) {
-            TextView no = pill(getString(R.string.cancel), 0);
-            no.setOnClickListener(v -> d.dismiss());
+            TextView no = pill(getString(other), 0);
+            no.setOnClickListener(v -> {
+                d.dismiss();
+                if (runOther != null) runOther.run();
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(42));
             lp.setMarginStart(dp(10));
             buttons.addView(no, lp);

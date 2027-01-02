@@ -238,12 +238,22 @@ final class Launcher {
     private void redirect(JSONObject config) throws JSONException {
         String stock = stockHome();
         if (!ownsHome() && stock != null && isOn(stock)) config.put(Theme.STOCK_HOME, stock);
+        else config.remove(Theme.STOCK_HOME);
     }
 
     private void writeConfig(ContentProviderClient client, JSONObject config) throws IOException, RemoteException, JSONException {
         write(client, "config.json", stream(config.toString(2)));
         write(client, "theme_revision", stream(UUID.randomUUID().toString().replace("-", "")));
         client.call("reload", null, null);
+    }
+
+    /** Has the launcher's helper read the pairing code from Settings, or stop. False: this launcher cannot. */
+    boolean watchPairing(boolean on) {
+        try (ContentProviderClient client = client()) {
+            return client.call("pairing", on ? "on" : "off", null) != null;
+        } catch (IOException | RemoteException | RuntimeException e) {
+            return false;
+        }
     }
 
     private static InputStream stream(String text) {

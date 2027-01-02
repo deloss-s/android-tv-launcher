@@ -13,6 +13,9 @@ def packLauncher = tasks.register('packLauncher', Sync) {
     dependsOn ':app:assembleRelease'
     from(project(':app').layout.buildDirectory.file('outputs/apk/release/app-release.apk')) { rename { 'launcher.apk' } }
     from("$rootDir/../work/tcl-c8l/theme") { include 'config.json', 'wallpaper.jpg'; into 'themes/violet' }
+    // What setup.sh switches off, from the same lists.
+    from("$rootDir/../work/generic/batches") { include '*.txt'; into 'off/generic' }
+    from("$rootDir/../work/tcl-c8l/batches") { include '*.txt'; into 'off/tcl' }
     into packed
 }
 
@@ -27,6 +30,7 @@ android {
         // One version for both: the launcher inside is always this one.
         versionCode launcher.versionCode
         versionName launcher.versionName
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
 
     sourceSets.main.assets.srcDir packed
@@ -37,7 +41,7 @@ android {
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../app/proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../app/proguard-rules.pro', 'proguard-rules.pro'
             // The launcher's key: ThemeProvider lets in only an app signed like the launcher.
             signingConfig signingConfigs.debug
         }
@@ -53,6 +57,9 @@ preBuild.dependsOn packLauncher
 tasks.configureEach { if (name.contains('ssets') || name.toLowerCase().contains('lint')) dependsOn packLauncher }
 
 dependencies {
+    // ADB to this same TV: what setup.sh does from the Mac. Conscrypt gives it TLS 1.3 on every Android version.
+    implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }
