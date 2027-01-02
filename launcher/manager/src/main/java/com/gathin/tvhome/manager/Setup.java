@@ -122,6 +122,17 @@ final class Setup {
     // ---- setup
 
     void run(boolean extrasOff, Theme theme, Progress progress) throws IOException {
+        try { steps(extrasOff, theme, progress); }
+        finally { back(); }
+    }
+
+    /** Starting the launcher and switching the home screen cover this app: its progress and answer have to be seen. */
+    private void back() {
+        try { adb.sh("am start -n " + ctx.getPackageName() + "/" + MainActivity.class.getName()); }
+        catch (IOException lost) { Log.w("LauncherManager", "could not come back to the front", lost); }
+    }
+
+    private void steps(boolean extrasOff, Theme theme, Progress progress) throws IOException {
         progress.at(R.string.doing_check);
         String before = home();
         if (before.startsWith(WIZARD)) throw new Problem(R.string.problem_wizard, null);
@@ -132,6 +143,7 @@ final class Setup {
         grants();
         String start = adb.sh("am start -W -n " + HOME);
         if (!start.contains("Status: ok") || start.startsWith("Error")) throw new Problem(R.string.problem_start, start);
+        back();
 
         if (extrasOff) {
             progress.at(R.string.doing_apps);
