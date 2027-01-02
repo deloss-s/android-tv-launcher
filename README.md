@@ -36,7 +36,10 @@ without it the TV would have no home screen.
 
 Limitations:
 
-- Tested on a Google TV emulator (Android 14), not yet on a real TV.
+- The TV's own home screen shows for a moment on every Home press. On a TCL C8L it also stays after a restart: TCL
+  does not start the Home button service at boot without a permission that only ADB can give. `setup.sh` has neither
+  problem, because it switches the TV's own home screen off.
+- Google Play Protect can block this app as "may be harmful".
 - Some TVs have no accessibility settings for other apps' services. There the Home button cannot be taken over
   from the app; use `setup.sh`.
 - The APK is signed with the debug key of the Mac that built it. A launcher built on another Mac has to be removed first.
